@@ -23,6 +23,9 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Restore shell script permissions
+        run: chmod +x scripts/*.sh
+
       - name: Install web dependencies
         run: npm ci
 
