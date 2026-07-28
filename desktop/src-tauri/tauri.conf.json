@@ -1,0 +1,61 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "미드나이트 벨벳 프로 원카드",
+  "version": "0.1.0",
+  "identifier": "com.midnightvelvet.proonecard",
+  "build": {
+    "devUrl": "https://onecard-arena.exact-dove-3008.chatgpt.site",
+    "frontendDist": "https://onecard-arena.exact-dove-3008.chatgpt.site"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "미드나이트 벨벳 프로 원카드",
+        "url": "https://onecard-arena.exact-dove-3008.chatgpt.site",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 960,
+        "minHeight": 600,
+        "center": true,
+        "resizable": true,
+        "fullscreen": true,
+        "decorations": true,
+        "visible": true,
+        "focus": true
+      }
+    ],
+    "security": {
+      "capabilities": [
+        "remote-window-control"
+      ]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "publisher": "Midnight Velvet",
+    "shortDescription": "온라인 턴제 원카드 게임",
+    "longDescription": "미드나이트 벨벳 프로 원카드의 Windows 데스크톱 클라이언트입니다.",
+    "windows": {
+      "nsis": {
+        "displayLanguageSelector": false,
+        "installerIcon": "icons/icon.ico",
+        "installMode": "currentUser",
+        "languages": [
+          "Korean",
+          "English"
+        ]
+      }
+    }
+  }
+}

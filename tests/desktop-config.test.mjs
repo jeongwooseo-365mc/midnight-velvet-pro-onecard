@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+const productionUrl = "https://onecard-arena.exact-dove-3008.chatgpt.site";
+const tauriConfig = JSON.parse(
+  await readFile(new URL("../desktop/src-tauri/tauri.conf.json", import.meta.url), "utf8"),
+);
+const remoteCapability = JSON.parse(
+  await readFile(
+    new URL(
+      "../desktop/src-tauri/capabilities/remote-window-control.json",
+      import.meta.url,
+    ),
+    "utf8",
+  ),
+);
+const mainRust = await readFile(
+  new URL("../desktop/src-tauri/src/main.rs", import.meta.url),
+  "utf8",
+);
+const workflow = await readFile(
+  new URL("../.github/workflows/build-windows-setup.yml", import.meta.url),
+  "utf8",
+);
+const app = await readFile(new URL("../app/GameApp.tsx", import.meta.url), "utf8");
+
+test("Tauri 데스크톱 앱은 운영 사이트를 같은 출처로 연다", () => {
+  assert.equal(tauriConfig.build.devUrl, productionUrl);
+  assert.equal(tauriConfig.build.frontendDist, productionUrl);
+  assert.equal(tauriConfig.app.windows[0].url, productionUrl);
+});
+
+test("데스크톱 창은 1440×900 기준 전체화면으로 시작하고 F11 전환을 지원한다", () => {
+  const window = tauriConfig.app.windows[0];
+  assert.equal(window.width, 1440);
+  assert.equal(window.height, 900);
+  assert.equal(window.minWidth, 960);
+  assert.equal(window.minHeight, 600);
+  assert.equal(window.fullscreen, true);
+  assert.match(app, /event\.key !== "F11"/);
+  assert.match(app, /appWindow\.setFullscreen\(!fullscreen\)/);
+});
+
+test("운영 원격 화면에는 전체화면 확인과 변경 권한만 허용한다", () => {
+  assert.deepEqual(remoteCapability.remote.urls, [productionUrl]);
+  assert.deepEqual(remoteCapability.permissions, [
+    "core:window:allow-is-fullscreen",
+    "core:window:allow-set-fullscreen",
+  ]);
+});
+
+test("릴리스 앱은 Windows 콘솔을 숨기고 NSIS 설치 파일만 생성한다", () => {
+  assert.match(mainRust, /windows_subsystem = "windows"/);
+  assert.deepEqual(tauriConfig.bundle.targets, ["nsis"]);
+  assert.equal(tauriConfig.bundle.windows.nsis.installMode, "currentUser");
+});
+
+test("자동화는 웹 검증 후 Windows에서 NSIS Setup을 Artifact로 올린다", () => {
+  assert.match(workflow, /runs-on: ubuntu-latest/);
+  assert.match(workflow, /runs-on: windows-latest/);
+  assert.match(workflow, /needs: verify-web/);
+  assert.match(workflow, /npm run build:windows/);
+  assert.match(workflow, /bundle\/nsis\/\*-setup\.exe/);
+  assert.match(workflow, /actions\/upload-artifact@v4/);
+});

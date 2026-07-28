@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/remote-schema.json",
+  "identifier": "remote-window-control",
+  "description": "운영 게임 화면에 F11 전체화면 전환만 허용합니다.",
+  "windows": [
+    "main"
+  ],
+  "remote": {
+    "urls": [
+      "https://onecard-arena.exact-dove-3008.chatgpt.site"
+    ]
+  },
+  "permissions": [
+    "core:window:allow-is-fullscreen",
+    "core:window:allow-set-fullscreen"
+  ]
+}

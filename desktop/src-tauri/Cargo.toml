@@ -1,0 +1,16 @@
+[package]
+name = "midnight-velvet-pro-onecard"
+version = "0.1.0"
+description = "미드나이트 벨벳 프로 원카드 데스크톱 클라이언트"
+authors = ["Midnight Velvet"]
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
