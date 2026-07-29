@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/remote-schema.json",
   "identifier": "remote-window-control",
-  "description": "운영 게임 화면에 F11 전체화면 전환만 허용합니다.",
+  "description": "운영 게임 화면에 F11 전체화면 전환과 로그인 화면의 게임 종료를 허용합니다.",
   "windows": [
     "main"
   ],
@@ -11,6 +11,7 @@
     ]
   },
   "permissions": [
+    "core:window:allow-close",
     "core:window:allow-is-fullscreen",
     "core:window:allow-set-fullscreen"
   ]
