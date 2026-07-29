@@ -8,6 +8,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { botTierLabel } from "../shared/matchmaking-policy";
+import { frameTierForLevel } from "../shared/frame-policy";
 
 type Screen =
   | "intro"
@@ -48,6 +50,7 @@ type User = {
   equippedIconImage: string;
   equippedIconName: string;
   equippedFrameTier: number;
+  highestFrameTier: number;
   musicVolume: number;
 };
 
@@ -62,6 +65,14 @@ type UserIcon = {
   lossProtection: number;
   owned: boolean;
   equipped: boolean;
+};
+
+type RankingPlayer = {
+  rank: number;
+  nickname: string;
+  level: number;
+  xp: number;
+  iconImage: string;
 };
 
 type BoostProduct = {
@@ -139,6 +150,7 @@ type ResultEntry = {
   bankrupt: boolean;
   xpBase: number;
   xpBonus: number;
+  xpProtected: number;
   xpEarned: number;
   velvetBase: number;
   velvetBonus: number;
@@ -234,25 +246,34 @@ class ApiRequestError extends Error {
 
 const MODES: Record<
   Mode,
-  { label: string; eyebrow: string; stake: number; description: string }
+  {
+    label: string;
+    eyebrow: string;
+    minLevel: number;
+    tier: string;
+    description: string;
+  }
 > = {
   afternoon: {
     label: "애프터눈",
-    eyebrow: "NO STAKE",
-    stake: 0,
-    description: "판돈 없이 시작 · 승자 100만 벨벳",
+    eyebrow: "BEGINNER",
+    minLevel: 1,
+    tier: "초보 리그",
+    description: "XP 감소없음",
   },
   twilight: {
     label: "트와일라잇",
-    eyebrow: "1M STAKE",
-    stake: 1_000_000,
-    description: "참가자당 100만 · 승자가 판돈 독식",
+    eyebrow: "INTERMEDIATE",
+    minLevel: 10,
+    tier: "중수 리그",
+    description: "Lv. 10 이상 · 더 많은 보상",
   },
   midnight: {
     label: "미드나이트",
-    eyebrow: "10M STAKE",
-    stake: 10_000_000,
-    description: "참가자당 1,000만 · 승자가 판돈 독식",
+    eyebrow: "ADVANCED",
+    minLevel: 20,
+    tier: "고수 리그",
+    description: "Lv. 20 이상 · 아주 많은 보상",
   },
 };
 
@@ -266,6 +287,9 @@ const SUIT_SYMBOL: Record<Card["suit"], string> = {
 
 const formatVelvet = (value: number) =>
   new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 0 }).format(value);
+
+const formatSignedXp = (value: number) =>
+  `${value > 0 ? "+" : value < 0 ? "−" : ""}${formatVelvet(Math.abs(value))}`;
 
 const formatElapsed = (seconds: number) =>
   `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
@@ -481,10 +505,6 @@ const LEVEL_FRAME_NAMES = [
   "월식",
 ] as const;
 
-function levelFrameTier(level: number) {
-  return Math.min(11, Math.floor(Math.max(1, level) / 10) + 1);
-}
-
 function VelvetAmount({
   value,
   signed = false,
@@ -540,7 +560,7 @@ function Avatar({
   frameTier?: number;
   size?: "sm" | "md" | "lg";
 }) {
-  const tier = Math.min(11, Math.max(1, frameTier ?? levelFrameTier(level)));
+  const tier = Math.min(11, Math.max(1, frameTier ?? frameTierForLevel(level)));
   return (
     <span
       className={`avatar avatar--${size} level-frame level-frame--${tier}`}
@@ -641,8 +661,8 @@ function Intro({
           <p className="eyebrow">THE VELVET TABLE OPENS AT MIDNIGHT</p>
           <Mark />
           <p className="intro-copy__description">
-            최대 네 명이 함께하는 서버 권위형 턴제 원카드.
-            <br />15초의 선택 끝에 밤의 주인이 결정됩니다.
+            AI 기반으로 만들어진 온라인 원카드
+            <br />당신의 카드를 내고 밤의 주인이 되어보세요.
           </p>
           <div className="intro-loader" aria-label={`게임 데이터 로딩 ${progress}%`}>
             <div><span>VELVET TABLE LOADING</span><strong>{progress}%</strong></div>
@@ -666,7 +686,7 @@ function Intro({
 function Account({
   onAuthenticated,
 }: {
-  onAuthenticated: (user: User) => void;
+  onAuthenticated: (user: User) => void | Promise<void>;
 }) {
   const [tab, setTab] = useState<"login" | "register">("login");
   const [nickname, setNickname] = useState("");
@@ -708,7 +728,7 @@ function Account({
         method: "POST",
         payload: { nickname: nickname.trim(), password },
       });
-      onAuthenticated(data.user);
+      await onAuthenticated(data.user);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "계정 요청을 처리하지 못했습니다.");
     } finally {
@@ -721,6 +741,11 @@ function Account({
       <header className="account-brand" aria-label="미드나이트 벨벳 프로 원카드">
         <Mark compact />
         <EnglishWordmark compact />
+        <img
+          className="account-partner-logo"
+          src="/ulju-ai-center-logo.png"
+          alt="울주 AI센터"
+        />
       </header>
       <section className="account-panel velvet-panel">
         <div className="segmented" role="tablist" aria-label="계정 방식">
@@ -867,6 +892,7 @@ function Lobby({
                 onClick={() => setMode(item)}
                 disabled={queued}
               >
+                <span>{MODES[item].eyebrow}</span>
                 <strong>{MODES[item].label}</strong>
               </button>
             ))}
@@ -881,14 +907,15 @@ function Lobby({
             )}
             <div className="match-console__actions">
               {!queued && (
-                <span className="match-stake-note">
-                  시작 시 {formatVelvet(MODES[mode].stake)} 벨벳이 차감됩니다.
-                </span>
+                <p className={`match-stake-note ${user.level < MODES[mode].minLevel ? "is-locked" : ""}`}>
+                  <strong>{MODES[mode].tier}</strong>
+                  <span>{MODES[mode].description}</span>
+                </p>
               )}
               <button
                 className="button button--gold button--large"
                 onClick={() => void begin()}
-                disabled={queued || matchingBusy || user.velvet - user.reservedVelvet < MODES[mode].stake}
+                disabled={queued || matchingBusy || user.level < MODES[mode].minLevel}
               >
                 {matchingBusy && !queued
                   ? "매칭 요청 중…"
@@ -932,7 +959,7 @@ function MatchLoadingScreen({
                 <span className="match-seat-number">0{index + 1}</span>
                 <Avatar image={player.iconImage} name={player.nickname} level={player.level} frameTier={player.frameTier} size="lg" />
                 <div>
-                  <small>{player.isBot ? "BEGINNER BOT" : `LEVEL ${player.level}`}</small>
+                  <small>{player.isBot ? botTierLabel(matchmaking.mode) : `LEVEL ${player.level}`}</small>
                   <strong>{player.nickname}</strong>
                   <em>{loaded ? "LOADED" : "CONNECTING…"}</em>
                 </div>
@@ -1068,7 +1095,9 @@ function GameTable({
               >
                 <span>MV</span><small>{game.drawCount}장</small>
               </button>
-              <PlayingCard card={game.topCard} compact final={game.phase === "finished"} />
+              <div className="played-card-arrival" key={game.topCard.id}>
+                <PlayingCard card={game.topCard} compact final={game.phase === "finished"} />
+              </div>
             </div>
             {game.pendingDraw > 0 && <div className="attack-counter"><span>누적 공격</span><strong>+{game.pendingDraw}</strong></div>}
             {game.actionEffectSeq > 0 && game.actionEffectText && (
@@ -1152,13 +1181,17 @@ function ResultScreen({
         <p className="eyebrow">GAME SETTLED</p>
         <div className={`result-emblem ${mine?.won ? "is-win" : ""}`}><span>{mine?.won ? "♛" : "♠"}</span></div>
         <h1>{mine?.won ? "밤의 주인이 되었습니다." : mine?.bankrupt ? "파산했습니다." : "이번 밤은 여기까지입니다."}</h1>
-        <p>{MODES[result.mode].label} 테이블 · 총 판돈 {formatVelvet(result.pot)} 벨벳</p>
+        <p>{MODES[result.mode].label} 리그 · 보상 정산 완료</p>
         {mine && (
           <div className="reward-strip">
             <div><small>RESULT</small><strong>{mine.won ? "WIN" : "LOSE"}</strong></div>
             <div>
-              <small>EXPERIENCE</small>
-              <strong>+{mine.xpBase} XP {mine.xpBonus > 0 && <em>(+{mine.xpBonus})</em>}</strong>
+              <small>XP CHANGE</small>
+              <strong className={`xp-change ${mine.xpEarned < 0 ? "is-negative" : "is-positive"}`}>
+                {formatSignedXp(mine.xpEarned)} XP
+                {mine.xpBonus > 0 && <em> (보너스 +{mine.xpBonus})</em>}
+                {(mine.xpProtected ?? 0) > 0 && <em> (손실 보호 +{mine.xpProtected})</em>}
+              </strong>
               <span>Lv. {mine.levelBefore} → Lv. {mine.levelAfter}</span>
             </div>
             <div>
@@ -1173,7 +1206,12 @@ function ResultScreen({
               <span>{entry.place}</span>
               <strong>{entry.nickname}</strong>
               <small>{entry.won ? "WINNER" : "LOSER"}</small>
-              <em><VelvetAmount value={entry.velvetEarned} signed /> <b>+{entry.xpEarned} XP</b></em>
+              <em>
+                <VelvetAmount value={entry.velvetEarned} signed />
+                <b className={`xp-change ${entry.xpEarned < 0 ? "is-negative" : "is-positive"}`}>
+                  {formatSignedXp(entry.xpEarned)} XP
+                </b>
+              </em>
             </div>
           ))}
         </div>
@@ -1207,6 +1245,29 @@ function Shop({
   matchFoundGate: MatchFoundGate | null;
 }) {
   const [tab, setTab] = useState<"icons" | "boosts">("icons");
+  const [rankingOpen, setRankingOpen] = useState(false);
+  const [ranking, setRanking] = useState<RankingPlayer[]>([]);
+  const [rankingBusy, setRankingBusy] = useState(false);
+  const [rankingError, setRankingError] = useState("");
+
+  const openRanking = async () => {
+    setRankingOpen(true);
+    setRankingBusy(true);
+    setRankingError("");
+    try {
+      const data = await api<{ players: RankingPlayer[] }>("ranking");
+      setRanking(data.players);
+    } catch (requestError) {
+      setRankingError(
+        requestError instanceof Error
+          ? requestError.message
+          : "랭킹을 불러오지 못했습니다.",
+      );
+    } finally {
+      setRankingBusy(false);
+    }
+  };
+
   return (
     <main className="scene scene--app">
       <TopBar user={user} onProfile={onProfile} matchmaking={matchmaking} />
@@ -1244,7 +1305,12 @@ function Shop({
               ))}
             </div>
             <section className="level-frame-guide">
-              <div><p className="eyebrow">LEVEL FRAME</p><h2>10레벨 단위 테두리</h2><p>100레벨 이후에는 월식 테두리가 유지됩니다.</p></div>
+              <div className="level-frame-guide__heading">
+                <div><p className="eyebrow">LEVEL FRAME</p><h2>10레벨 단위 테두리</h2><p>100레벨 이후에는 월식 테두리가 유지됩니다.</p></div>
+                <button className="button button--outline button--small ranking-open-button" onClick={() => void openRanking()}>
+                  랭킹
+                </button>
+              </div>
               <div className="level-frame-grid">
                 {LEVEL_FRAME_NAMES.map((name, index) => (
                   <div key={name}>
@@ -1286,6 +1352,34 @@ function Shop({
           </div>
         )}
       </section>
+      {rankingOpen && (
+        <div className="settings-backdrop" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setRankingOpen(false);
+        }}>
+          <section className="settings-modal ranking-modal velvet-panel" role="dialog" aria-modal="true" aria-labelledby="ranking-title">
+            <div className="ranking-modal__heading">
+              <div><p className="eyebrow">TOP PLAYERS</p><h2 id="ranking-title">XP 랭킹</h2></div>
+              <button className="icon-button" onClick={() => setRankingOpen(false)} aria-label="랭킹 닫기">닫기</button>
+            </div>
+            {rankingBusy ? (
+              <div className="ranking-loading" role="status">랭킹을 불러오는 중…</div>
+            ) : rankingError ? (
+              <p className="form-error" role="alert">{rankingError}</p>
+            ) : (
+              <div className="ranking-list">
+                {ranking.map((player) => (
+                  <article key={`${player.rank}-${player.nickname}`} className={player.rank <= 3 ? `is-top-${player.rank}` : ""}>
+                    <span className="ranking-position">{player.rank}</span>
+                    <Avatar image={player.iconImage} name={player.nickname} level={player.level} size="sm" />
+                    <div><strong>{player.nickname}</strong><small>Lv. {player.level}</small></div>
+                    <b>{formatVelvet(player.xp)} XP</b>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
       <MatchFoundOverlay gate={matchFoundGate} />
     </main>
   );
@@ -1325,7 +1419,7 @@ function Profile({
   const [savingSettings, setSavingSettings] = useState(false);
   const owned = icons.filter((icon) => icon.owned);
   const ownedBoosts = boosts.filter((boost) => boost.owned);
-  const unlockedFrameTier = levelFrameTier(user.level);
+  const unlockedFrameTier = user.highestFrameTier;
 
   const saveSettings = async () => {
     setSavingSettings(true);
@@ -1341,8 +1435,8 @@ function Profile({
     <main className="scene scene--app">
       <TopBar user={user} matchmaking={matchmaking} />
       <section className="profile-shell">
-        <div className="section-heading">
-          <div><p className="eyebrow">MY PROFILE</p><h1>플레이어 컬렉션</h1><p>획득한 테두리와 아이콘, 사용 중인 부스트를 관리합니다.</p></div>
+        <div className="section-heading profile-heading">
+          <p className="eyebrow">MY PROFILE</p>
           <button className="button button--ghost" onClick={onBack}>← {backLabel}</button>
         </div>
         <div className="profile-summary velvet-panel">
@@ -1558,7 +1652,7 @@ export default function GameApp() {
     }
   }, [clearMatchFoundGate, setScene]);
 
-  const enter = useCallback(async () => {
+  const loadAuthenticatedSession = useCallback(async () => {
     try {
       const data = await api<{
         user: User | null;
@@ -1567,6 +1661,7 @@ export default function GameApp() {
         matchmaking: Matchmaking;
       }>("bootstrap");
       if (!data.user) {
+        setUser(null);
         setScene("account");
         return;
       }
@@ -1574,12 +1669,11 @@ export default function GameApp() {
       setAudioVolume(data.user.musicVolume);
       matchmakingRef.current = data.matchmaking;
       setMatchmaking(data.matchmaking);
-      if (data.currentRoom) setRoom(data.currentRoom);
+      setRoom(data.currentRoom);
+      setGame(data.currentGame);
       if (data.currentGame?.phase === "finished" && data.currentGame.result) {
-        setGame(data.currentGame);
         setScene("result");
       } else if (data.currentGame) {
-        setGame(data.currentGame);
         setScene("game");
       } else if (data.matchmaking.state === "loading") {
         acceptMatchmaking(data.matchmaking);
@@ -1587,9 +1681,28 @@ export default function GameApp() {
         setScene("lobby");
       }
     } catch {
+      setUser(null);
       setScene("account");
     }
   }, [acceptMatchmaking, setScene]);
+
+  const enter = useCallback(async () => {
+    try {
+      await api("logout", { method: "POST" });
+    } catch {
+      // The account screen remains the safe entry point even if cleanup is delayed.
+    }
+    clearMatchFoundGate();
+    setUser(null);
+    setRoom(null);
+    setGame(null);
+    matchmakingRef.current = { state: "idle" };
+    setMatchmaking({ state: "idle" });
+    setIcons([]);
+    setBoosts([]);
+    setAudioVolume(35);
+    setScene("account");
+  }, [clearMatchFoundGate, setScene]);
 
   const refreshUser = useCallback(async () => {
     const data = await api<{ user: User }>("me");
@@ -1623,7 +1736,7 @@ export default function GameApp() {
         setGame(null);
         matchmakingRef.current = { state: "idle" };
         setMatchmaking({ state: "idle" });
-        setLobbyNotice("매치 연결이 종료되었습니다. 차감된 판돈은 자동 환급됩니다.");
+        setLobbyNotice("매치 연결이 종료되어 메인로비로 돌아왔습니다.");
         setScene("lobby");
       }
     }
@@ -1708,24 +1821,23 @@ export default function GameApp() {
   }, [matchmaking]);
 
   useEffect(() => {
-    const cancelOnLeave = () => {
-      if (!["queued", "loading"].includes(matchmakingRef.current.state)) return;
+    const logoutOnLeave = () => {
       const url = new URL("/api/game", window.location.origin);
-      url.searchParams.set("action", "cancel-matchmaking");
+      url.searchParams.set("action", "logout");
       navigator.sendBeacon(
         url,
         new Blob(["{}"], { type: "application/json" }),
       );
     };
-    window.addEventListener("pagehide", cancelOnLeave);
-    return () => window.removeEventListener("pagehide", cancelOnLeave);
+    window.addEventListener("pagehide", logoutOnLeave);
+    return () => window.removeEventListener("pagehide", logoutOnLeave);
   }, []);
 
   useEffect(() => {
     if (screen !== "game" || !game || game.phase !== "playing") return;
     if (game.gameReady === false) {
-      setSeconds(15);
-      return;
+      const resetTimer = window.setTimeout(() => setSeconds(15), 0);
+      return () => window.clearTimeout(resetTimer);
     }
     const deadline = Date.parse(game.turnDeadline);
     const update = () => setSeconds(Math.max(0, Math.ceil((deadline - Date.now()) / 1_000)));
@@ -1951,13 +2063,7 @@ export default function GameApp() {
 
   if (screen === "intro") return <Intro onReady={enter} />;
   if (screen === "account" || !user) {
-    return <Account onAuthenticated={(nextUser) => {
-      setUser(nextUser);
-      setAudioVolume(nextUser.musicVolume);
-      matchmakingRef.current = { state: "idle" };
-      setMatchmaking({ state: "idle" });
-      setScene("lobby");
-    }} />;
+    return <Account onAuthenticated={loadAuthenticatedSession} />;
   }
   if (screen === "lobby") {
     return (

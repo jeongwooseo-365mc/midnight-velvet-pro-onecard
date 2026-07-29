@@ -10,6 +10,21 @@ import {
   type Mode,
   type PlayerAction,
 } from "../../../server/game-engine";
+import {
+  botCountForMatch,
+  botNickname,
+  shouldStartMatch,
+} from "../../../shared/matchmaking-policy";
+import {
+  minimumLevelForMode,
+  minimumXpForMode,
+  velvetRewardForResult,
+  xpRewardForResult,
+} from "../../../shared/reward-policy";
+import {
+  frameTierForLevel,
+  retainedFrameTier,
+} from "../../../shared/frame-policy";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +37,7 @@ type DbUser = {
   xp: number;
   equipped_icon_id: string;
   equipped_frame_tier: number;
+  highest_frame_tier: number;
   music_volume: number;
   created_at: string;
   updated_at: string;
@@ -115,6 +131,7 @@ type ResultEntry = {
   bankrupt: boolean;
   xpBase: number;
   xpBonus: number;
+  xpProtected: number;
   xpEarned: number;
   velvetBase: number;
   velvetBonus: number;
@@ -144,27 +161,27 @@ const ICON_SEEDS = [
     xpBonusBps: 0,
     lossProtectionBps: 0,
   },
-  { id: "archive-owl", name: "서고의 올빼미", description: "경험치 +10%", image: "/icons/icon-archive-owl.png", price: 4_000_000, velvetBonusBps: 0, xpBonusBps: 1_000, lossProtectionBps: 0 },
-  { id: "amethyst-cat", name: "자수정 고양이", description: "경험치 +20%", image: "/icons/icon-amethyst-cat.png", price: 10_000_000, velvetBonusBps: 0, xpBonusBps: 2_000, lossProtectionBps: 0 },
-  { id: "velvet-raven", name: "벨벳 까마귀", description: "경험치 +30%", image: "/icons/icon-velvet-raven.png", price: 25_000_000, velvetBonusBps: 0, xpBonusBps: 3_000, lossProtectionBps: 0 },
-  { id: "eclipse-lion", name: "월식의 사자", description: "경험치 +50%", image: "/icons/icon-eclipse-lion.png", price: 75_000_000, velvetBonusBps: 0, xpBonusBps: 5_000, lossProtectionBps: 0 },
-  { id: "time-count", name: "시간의 백작", description: "경험치 +100%", image: "/icons/icon-time-count.png", price: 200_000_000, velvetBonusBps: 0, xpBonusBps: 10_000, lossProtectionBps: 0 },
+  { id: "archive-owl", name: "서고의 올빼미", description: "XP +10%", image: "/icons/icon-archive-owl.png", price: 4_000_000, velvetBonusBps: 0, xpBonusBps: 1_000, lossProtectionBps: 0 },
+  { id: "amethyst-cat", name: "자수정 고양이", description: "XP +20%", image: "/icons/icon-amethyst-cat.png", price: 10_000_000, velvetBonusBps: 0, xpBonusBps: 2_000, lossProtectionBps: 0 },
+  { id: "velvet-raven", name: "벨벳 까마귀", description: "XP +30%", image: "/icons/icon-velvet-raven.png", price: 25_000_000, velvetBonusBps: 0, xpBonusBps: 3_000, lossProtectionBps: 0 },
+  { id: "eclipse-lion", name: "월식의 사자", description: "XP +50%", image: "/icons/icon-eclipse-lion.png", price: 75_000_000, velvetBonusBps: 0, xpBonusBps: 5_000, lossProtectionBps: 0 },
+  { id: "time-count", name: "시간의 백작", description: "XP +100%", image: "/icons/icon-time-count.png", price: 200_000_000, velvetBonusBps: 0, xpBonusBps: 10_000, lossProtectionBps: 0 },
   { id: "rose-rabbit", name: "장미 토끼", description: "승리 보상 벨벳 +20%", image: "/icons/icon-rose-rabbit.png", price: 6_000_000, velvetBonusBps: 2_000, xpBonusBps: 0, lossProtectionBps: 0 },
   { id: "crimson-fox", name: "진홍 여우", description: "승리 보상 벨벳 +30%", image: "/icons/icon-crimson-fox.png", price: 14_000_000, velvetBonusBps: 3_000, xpBonusBps: 0, lossProtectionBps: 0 },
   { id: "ruby-peacock", name: "루비 공작", description: "승리 보상 벨벳 +50%", image: "/icons/icon-ruby-peacock.png", price: 32_000_000, velvetBonusBps: 5_000, xpBonusBps: 0, lossProtectionBps: 0 },
   { id: "gilded-dragon", name: "황금 드래곤", description: "승리 보상 벨벳 +100%", image: "/icons/icon-gilded-dragon.png", price: 85_000_000, velvetBonusBps: 10_000, xpBonusBps: 0, lossProtectionBps: 0 },
-  { id: "silver-hedgehog", name: "은빛 고슴도치", description: "패배 손실 벨벳 -10%", image: "/icons/icon-silver-hedgehog.png", price: 1_000_000, velvetBonusBps: 0, xpBonusBps: 0, lossProtectionBps: 1_000 },
-  { id: "obsidian-turtle", name: "흑요석 거북", description: "패배 손실 벨벳 -20%", image: "/icons/icon-obsidian-turtle.png", price: 3_000_000, velvetBonusBps: 0, xpBonusBps: 0, lossProtectionBps: 2_000 },
-  { id: "citadel-stag", name: "성채의 수사슴", description: "패배 손실 벨벳 -30%", image: "/icons/icon-citadel-stag.png", price: 10_000_000, velvetBonusBps: 0, xpBonusBps: 0, lossProtectionBps: 3_000 },
-  { id: "phoenix-shield", name: "불사조 방패", description: "패배 손실 벨벳 -50%", image: "/icons/icon-phoenix-shield.png", price: 30_000_000, velvetBonusBps: 0, xpBonusBps: 0, lossProtectionBps: 5_000 },
-  { id: "eternal-guardian", name: "영원의 수호자", description: "패배 손실 벨벳 -100%", image: "/icons/icon-eternal-guardian.png", price: 80_000_000, velvetBonusBps: 0, xpBonusBps: 0, lossProtectionBps: 10_000 },
+  { id: "silver-hedgehog", name: "은빛 고슴도치", description: "패배 손실 XP -10%", image: "/icons/icon-silver-hedgehog.png", price: 1_000_000, velvetBonusBps: 0, xpBonusBps: 0, lossProtectionBps: 1_000 },
+  { id: "obsidian-turtle", name: "흑요석 거북", description: "패배 손실 XP -20%", image: "/icons/icon-obsidian-turtle.png", price: 3_000_000, velvetBonusBps: 0, xpBonusBps: 0, lossProtectionBps: 2_000 },
+  { id: "citadel-stag", name: "성채의 수사슴", description: "패배 손실 XP -30%", image: "/icons/icon-citadel-stag.png", price: 10_000_000, velvetBonusBps: 0, xpBonusBps: 0, lossProtectionBps: 3_000 },
+  { id: "phoenix-shield", name: "불사조 방패", description: "패배 손실 XP -50%", image: "/icons/icon-phoenix-shield.png", price: 30_000_000, velvetBonusBps: 0, xpBonusBps: 0, lossProtectionBps: 5_000 },
+  { id: "eternal-guardian", name: "영원의 수호자", description: "패배 손실 XP -100%", image: "/icons/icon-eternal-guardian.png", price: 80_000_000, velvetBonusBps: 0, xpBonusBps: 0, lossProtectionBps: 10_000 },
 ] as const;
 
 const BOOSTS = [
   {
     id: "beginner-boost",
     name: "초급자 부스트",
-    description: "10판 동안 경험치 2배",
+    description: "10판 동안 XP 2배",
     price: 5_000_000,
     maxLevel: 10,
     games: 10,
@@ -173,7 +190,7 @@ const BOOSTS = [
   {
     id: "intermediate-boost",
     name: "중급자 부스트",
-    description: "10판 동안 경험치 2배",
+    description: "10판 동안 XP 2배",
     price: 10_000_000,
     maxLevel: 20,
     games: 10,
@@ -184,7 +201,6 @@ const BOOSTS = [
 const ROOM_LIMIT = 20;
 const HOST_HEARTBEAT_TIMEOUT_MS = 15_000;
 const READY_START_TIMEOUT_MS = 20_000;
-const MATCH_TIMEOUT_MS = 60_000;
 const MATCH_HEARTBEAT_TIMEOUT_MS = 15_000;
 const MATCH_LOAD_TIMEOUT_MS = 30_000;
 
@@ -219,6 +235,7 @@ async function ensureDatabase() {
           xp INTEGER NOT NULL DEFAULT 0,
           equipped_icon_id TEXT NOT NULL DEFAULT 'moon-deer',
           equipped_frame_tier INTEGER NOT NULL DEFAULT 1,
+          highest_frame_tier INTEGER NOT NULL DEFAULT 1,
           music_volume INTEGER NOT NULL DEFAULT 35,
           created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
           updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -364,6 +381,7 @@ async function ensureDatabase() {
       "ALTER TABLE icons ADD COLUMN xp_bonus_bps INTEGER NOT NULL DEFAULT 0",
       "ALTER TABLE icons ADD COLUMN loss_protection_bps INTEGER NOT NULL DEFAULT 0",
       "ALTER TABLE users ADD COLUMN equipped_frame_tier INTEGER NOT NULL DEFAULT 1",
+      "ALTER TABLE users ADD COLUMN highest_frame_tier INTEGER NOT NULL DEFAULT 1",
       "ALTER TABLE users ADD COLUMN music_volume INTEGER NOT NULL DEFAULT 35",
       "ALTER TABLE rooms ADD COLUMN host_heartbeat_at TEXT",
       "ALTER TABLE rooms ADD COLUMN ready_deadline_at TEXT",
@@ -377,6 +395,20 @@ async function ensureDatabase() {
         }
       }
     }
+    await db()
+      .prepare(
+        `UPDATE users
+         SET highest_frame_tier = MIN(
+           11,
+           MAX(
+             1,
+             highest_frame_tier,
+             equipped_frame_tier,
+             CAST(((CAST(MAX(0, xp) / 100 AS INTEGER) + 1) / 10) AS INTEGER) + 1
+           )
+         )`,
+      )
+      .run();
     await db()
       .prepare(
         `INSERT OR IGNORE INTO user_boost_inventory
@@ -428,10 +460,6 @@ async function ensureDatabase() {
 
 function now() {
   return new Date().toISOString();
-}
-
-function frameTierForLevel(level: number) {
-  return Math.min(11, Math.floor(Math.max(1, level) / 10) + 1);
 }
 
 function ok<T>(data: T, status = 200, headers?: HeadersInit) {
@@ -502,7 +530,6 @@ function sessionCookie(request: Request, token: string) {
     "Path=/",
     "HttpOnly",
     "SameSite=Lax",
-    "Max-Age=2592000",
     secure ? "Secure" : "",
   ]
     .filter(Boolean)
@@ -563,20 +590,24 @@ async function userDto(user: DbUser) {
     .prepare("SELECT * FROM icons WHERE id = ?")
     .bind(user.equipped_icon_id)
     .first<DbIcon>();
+  const level = levelForXp(user.xp);
+  const highestFrameTier = retainedFrameTier({
+    highestFrameTier: user.highest_frame_tier,
+    currentLevel: level,
+    equippedFrameTier: user.equipped_frame_tier,
+  });
   return {
     id: user.id,
     nickname: user.nickname,
     velvet: user.velvet,
     reservedVelvet: await reservedStakeForUser(user.id),
     xp: user.xp,
-    level: levelForXp(user.xp),
+    level,
     equippedIconId: user.equipped_icon_id,
     equippedIconImage: icon?.image ?? "/avatar-basic-deer.png",
     equippedIconName: icon?.name ?? "월광의 사슴",
-    equippedFrameTier: Math.min(
-      frameTierForLevel(levelForXp(user.xp)),
-      Math.max(1, user.equipped_frame_tier ?? 1),
-    ),
+    equippedFrameTier: Math.min(highestFrameTier, Math.max(1, user.equipped_frame_tier ?? 1)),
+    highestFrameTier,
     musicVolume: Math.min(100, Math.max(0, user.music_volume ?? 35)),
   };
 }
@@ -885,9 +916,19 @@ async function storeData(user: DbUser) {
 }
 
 function modeStake(mode: Mode) {
-  if (mode === "twilight") return 1_000_000;
-  if (mode === "midnight") return 10_000_000;
+  void mode;
   return 0;
+}
+
+function assertModeLevel(user: DbUser, mode: Mode) {
+  const requiredLevel = minimumLevelForMode(mode);
+  if (levelForXp(user.xp) < requiredLevel) {
+    throw new ApiError(
+      409,
+      "league_level_required",
+      `${modeLabel(mode)} 리그는 Lv. ${requiredLevel} 이상부터 매칭할 수 있습니다.`,
+    );
+  }
 }
 
 async function reservedStakeForUser(userId: string) {
@@ -925,7 +966,6 @@ async function settleGame(state: GameState) {
 
   const entries: ResultEntry[] = [];
   const updates: D1PreparedStatement[] = [];
-  const stake = modeStake(state.mode);
   for (const player of state.players) {
     const won = player.id === state.winnerId;
     if (player.isBot || !player.userId) {
@@ -937,6 +977,7 @@ async function settleGame(state: GameState) {
         bankrupt: player.bankrupt,
         xpBase: 0,
         xpBonus: 0,
+        xpProtected: 0,
         xpEarned: 0,
         velvetBase: 0,
         velvetBonus: 0,
@@ -964,50 +1005,45 @@ async function settleGame(state: GameState) {
         sum + (BOOSTS.find((item) => item.id === boost.boost_id)?.xpBonusBps ?? 0),
       0,
     );
-    const xpBase = player.turnsTaken * 12 + (won ? 60 : 20);
-    const xpBonus = Math.floor(
-      (xpBase * ((icon?.xp_bonus_bps ?? 0) + boostBonusBps)) /
-        10_000,
-    );
-    const xpEarned = xpBase + xpBonus;
+    const xpReward = xpRewardForResult({
+      mode: state.mode,
+      won,
+      turnCount: state.turnNumber,
+      currentXp: user.xp,
+      xpBonusBps: (icon?.xp_bonus_bps ?? 0) + boostBonusBps,
+      lossProtectionBps: icon?.loss_protection_bps ?? 0,
+    });
     const levelBefore = levelForXp(user.xp);
-    const levelAfter = levelForXp(user.xp + xpEarned);
-    const unlockedFrameTier = frameTierForLevel(levelAfter);
-    const velvetBase =
-      state.mode === "afternoon"
-        ? won
-          ? 1_000_000
-          : 100_000
-        : won
-          ? state.pot - stake
-          : -stake;
-    const velvetBonus =
-      state.mode === "afternoon"
-        ? won
-          ? Math.floor((1_000_000 * (icon?.velvet_bonus_bps ?? 0)) / 10_000)
-          : 0
-        : won
-          ? Math.floor((state.pot * (icon?.velvet_bonus_bps ?? 0)) / 10_000)
-          : Math.floor((stake * (icon?.loss_protection_bps ?? 0)) / 10_000);
-    const velvetEarned = velvetBase + velvetBonus;
-    const settlementVelvet =
-      state.mode === "afternoon"
-        ? velvetEarned
-        : won
-          ? state.pot + velvetBonus
-          : velvetBonus;
+    const levelAfter = levelForXp(xpReward.nextXp);
+    const highestFrameTierBefore = retainedFrameTier({
+      highestFrameTier: user.highest_frame_tier,
+      currentLevel: levelBefore,
+      equippedFrameTier: user.equipped_frame_tier,
+    });
+    const unlockedFrameTier = retainedFrameTier({
+      highestFrameTier: highestFrameTierBefore,
+      currentLevel: levelAfter,
+      equippedFrameTier: user.equipped_frame_tier,
+    });
+    const velvetReward = velvetRewardForResult(
+      state.mode,
+      won,
+      state.turnNumber,
+      icon?.velvet_bonus_bps ?? 0,
+    );
     entries.push({
       playerId: player.id,
       nickname: player.nickname,
       place: won ? 1 : player.bankrupt ? state.players.length : 2,
       won,
       bankrupt: player.bankrupt,
-      xpBase,
-      xpBonus,
-      xpEarned,
-      velvetBase,
-      velvetBonus,
-      velvetEarned,
+      xpBase: xpReward.base,
+      xpBonus: xpReward.bonus,
+      xpProtected: xpReward.protected,
+      xpEarned: xpReward.earned,
+      velvetBase: velvetReward.base,
+      velvetBonus: velvetReward.bonus,
+      velvetEarned: velvetReward.earned,
       levelBefore,
       levelAfter,
     });
@@ -1015,8 +1051,9 @@ async function settleGame(state: GameState) {
       db()
         .prepare(
           `UPDATE users
-           SET xp = xp + ?,
+           SET xp = ?,
                velvet = velvet + ?,
+               highest_frame_tier = MAX(highest_frame_tier, ?),
                equipped_frame_tier = CASE
                  WHEN ? > ? THEN ?
                  ELSE equipped_frame_tier
@@ -1025,10 +1062,11 @@ async function settleGame(state: GameState) {
            WHERE id = ?`,
         )
         .bind(
-          xpEarned,
-          settlementVelvet,
-          frameTierForLevel(levelAfter),
-          frameTierForLevel(levelBefore),
+          xpReward.nextXp,
+          velvetReward.earned,
+          unlockedFrameTier,
+          unlockedFrameTier,
+          highestFrameTierBefore,
           unlockedFrameTier,
           now(),
           user.id,
@@ -1181,6 +1219,26 @@ async function handleGet(request: Request) {
   if (action === "matchmaking-status") {
     return ok({ matchmaking: await matchmakingStatus(user) });
   }
+  if (action === "ranking") {
+    const ranking = await db()
+      .prepare(
+        `SELECT u.nickname, u.xp, i.image AS icon_image
+         FROM users u
+         LEFT JOIN icons i ON i.id = u.equipped_icon_id
+         ORDER BY u.xp DESC, u.created_at ASC, u.nickname_key ASC
+         LIMIT 5`,
+      )
+      .all<{ nickname: string; xp: number; icon_image: string | null }>();
+    return ok({
+      players: ranking.results.map((player, index) => ({
+        rank: index + 1,
+        nickname: player.nickname,
+        level: levelForXp(player.xp),
+        xp: player.xp,
+        iconImage: player.icon_image ?? "/avatar-basic-deer.png",
+      })),
+    });
+  }
   if (action === "store") return ok(await storeData(user));
   throw new ApiError(404, "unknown_action", "지원하지 않는 요청입니다.");
 }
@@ -1204,8 +1262,8 @@ async function register(request: Request, payload: Record<string, unknown>) {
     db()
       .prepare(
         `INSERT INTO users
-         (id, nickname, nickname_key, password, velvet, xp, equipped_icon_id, equipped_frame_tier, music_volume, created_at, updated_at)
-         VALUES (?, ?, ?, ?, 0, 0, 'moon-deer', 1, 35, ?, ?)`,
+         (id, nickname, nickname_key, password, velvet, xp, equipped_icon_id, equipped_frame_tier, highest_frame_tier, music_volume, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 0, 0, 'moon-deer', 1, 1, 35, ?, ?)`,
       )
       .bind(userId, nickname, nicknameKey(nickname), password, createdAt, createdAt),
     db()
@@ -1258,9 +1316,7 @@ async function createRoom(user: DbUser, payload: Record<string, unknown>) {
   if (await currentRoom(user.id)) {
     throw new ApiError(409, "already_in_room", "이미 참가 중인 방이 있습니다.");
   }
-  if (user.velvet < modeStake(mode)) {
-    throw new ApiError(409, "insufficient_velvet", "이 모드의 판돈이 부족합니다.");
-  }
+  assertModeLevel(user, mode);
   const activeRooms = await db()
     .prepare("SELECT COUNT(*) AS count FROM rooms WHERE status IN ('waiting', 'playing')")
     .first<{ count: number }>();
@@ -1316,7 +1372,7 @@ async function joinRoom(user: DbUser, payload: Record<string, unknown>) {
   }
   const room = await db().prepare("SELECT * FROM rooms WHERE id = ?").bind(roomId).first<DbRoom>();
   if (!room || room.status !== "waiting") throw new ApiError(409, "room_unavailable", "입장할 수 없는 방입니다.");
-  if (user.velvet < modeStake(room.mode)) throw new ApiError(409, "insufficient_velvet", "이 모드의 판돈이 부족합니다.");
+  assertModeLevel(user, room.mode);
   const players = await db().prepare("SELECT * FROM room_players WHERE room_id = ? ORDER BY seat_no").bind(roomId).all<DbRoomPlayer>();
   if (players.results.some((player) => player.user_id === user.id)) {
     return ok({ room: await roomDetail(roomId, user.id) });
@@ -1377,7 +1433,6 @@ async function roomMutation(
     await db().prepare("UPDATE room_players SET ready = CASE ready WHEN 1 THEN 0 ELSE 1 END WHERE room_id = ? AND user_id = ?").bind(roomId, user.id).run();
   } else {
     if (room.host_user_id !== user.id) throw new ApiError(403, "host_only", "방장만 봇을 관리할 수 있습니다.");
-    if (room.mode !== "afternoon") throw new ApiError(409, "bots_afternoon_only", "봇은 애프터눈 모드에서만 추가할 수 있습니다.");
     if (action === "add-bot") {
       const players = await db().prepare("SELECT * FROM room_players WHERE room_id = ? ORDER BY seat_no").bind(roomId).all<DbRoomPlayer>();
       if (players.results.length >= 4) throw new ApiError(409, "room_full", "방 정원이 가득 찼습니다.");
@@ -1390,7 +1445,7 @@ async function roomMutation(
            (room_id, player_id, user_id, nickname, icon_id, icon_image, level, frame_tier, is_bot, ready, seat_no, joined_at)
            VALUES (?, ?, NULL, ?, 'moon-deer', '/avatar-basic-deer.png', 1, 1, 1, 1, ?, ?)`,
         )
-        .bind(roomId, `bot_${crypto.randomUUID()}`, `초보 봇 ${botCount}`, seatNo, now())
+        .bind(roomId, `bot_${crypto.randomUUID()}`, botNickname(room.mode, botCount), seatNo, now())
         .run();
     } else {
       const playerId = requiredString(payload.playerId, "플레이어 ID", 3, 100);
@@ -1408,20 +1463,11 @@ async function startGame(user: DbUser, payload: Record<string, unknown>) {
   if (room.host_user_id !== user.id) throw new ApiError(403, "host_only", "방장만 게임을 시작할 수 있습니다.");
   const players = await db().prepare("SELECT * FROM room_players WHERE room_id = ? ORDER BY seat_no").bind(roomId).all<DbRoomPlayer>();
   if (players.results.length < 2) throw new ApiError(409, "not_enough_players", "최소 2명이 필요합니다.");
-  if (room.mode !== "afternoon" && players.results.some((player) => player.is_bot)) {
-    throw new ApiError(409, "bots_afternoon_only", "판돈 모드에서는 봇과 플레이할 수 없습니다.");
-  }
   if (players.results.some((player) => !player.is_bot && !player.ready)) {
     throw new ApiError(409, "players_not_ready", "모든 플레이어가 준비해야 합니다.");
   }
-  const stake = modeStake(room.mode);
-  const humanIds = players.results.flatMap((player) => (player.user_id ? [player.user_id] : []));
-  for (const userId of humanIds) {
-    const balance = await db().prepare("SELECT velvet FROM users WHERE id = ?").bind(userId).first<{ velvet: number }>();
-    if (!balance || balance.velvet < stake) throw new ApiError(409, "insufficient_velvet", "참가자 중 판돈이 부족한 플레이어가 있습니다.");
-  }
   const gameId = `game_${crypto.randomUUID()}`;
-  const pot = room.mode === "afternoon" ? 1_000_000 : stake * humanIds.length;
+  const pot = 0;
   const state = createInitialState({
     gameId,
     roomId,
@@ -1440,9 +1486,7 @@ async function startGame(user: DbUser, payload: Record<string, unknown>) {
       isBot: Boolean(player.is_bot),
     })),
   });
-  const statements: D1PreparedStatement[] = humanIds.map((userId) =>
-    db().prepare("UPDATE users SET velvet = velvet - ?, updated_at = ? WHERE id = ?").bind(stake, now(), userId),
-  );
+  const statements: D1PreparedStatement[] = [];
   statements.push(
     db()
       .prepare(
@@ -1652,24 +1696,24 @@ async function createMatchRoom(mode: Mode, queuePlayers: DbMatchQueue[]) {
         .bind(roomId, playerId, createdAt),
     );
   });
-  if (mode === "afternoon") {
-    for (let seatNo = participantRows.length; seatNo < 4; seatNo += 1) {
-      statements.push(
-        db()
-          .prepare(
-            `INSERT INTO room_players
-             (room_id, player_id, user_id, nickname, icon_id, icon_image, level, frame_tier, is_bot, ready, seat_no, joined_at)
-             VALUES (?, ?, NULL, ?, 'moon-deer', '/avatar-basic-deer.png', 1, 1, 1, 1, ?, ?)`,
-          )
-          .bind(
-            roomId,
-            `bot_${crypto.randomUUID()}`,
-            `초보 봇 ${seatNo - participantRows.length + 1}`,
-            seatNo,
-            createdAt,
-          ),
-      );
-    }
+  const botCount = botCountForMatch(participantRows.length);
+  for (let botIndex = 0; botIndex < botCount; botIndex += 1) {
+    const seatNo = participantRows.length + botIndex;
+    statements.push(
+      db()
+        .prepare(
+          `INSERT INTO room_players
+           (room_id, player_id, user_id, nickname, icon_id, icon_image, level, frame_tier, is_bot, ready, seat_no, joined_at)
+           VALUES (?, ?, NULL, ?, 'moon-deer', '/avatar-basic-deer.png', 1, 1, 1, 1, ?, ?)`,
+        )
+        .bind(
+          roomId,
+          `bot_${crypto.randomUUID()}`,
+          botNickname(mode, botIndex + 1),
+          seatNo,
+          createdAt,
+        ),
+    );
   }
   statements.push(
     db().prepare("DELETE FROM matchmaking_queue WHERE claim_id = ?").bind(claimId),
@@ -1685,9 +1729,11 @@ async function processMatchmaking(mode: Mode) {
     .prepare(
       `DELETE FROM matchmaking_queue
        WHERE mode = ?
-         AND user_id IN (SELECT id FROM users WHERE velvet < ?)`,
+         AND user_id IN (
+           SELECT id FROM users WHERE velvet < ? OR xp < ?
+         )`,
     )
-    .bind(mode, stake)
+    .bind(mode, stake, minimumXpForMode(mode))
     .run();
   const queued = await db()
     .prepare(
@@ -1701,14 +1747,8 @@ async function processMatchmaking(mode: Mode) {
     .all<DbMatchQueue>();
   if (queued.results.length === 0) return null;
   const oldestWait = Date.now() - Date.parse(queued.results[0].queued_at);
-  let selected: DbMatchQueue[] = [];
-  if (queued.results.length >= 4) {
-    selected = queued.results.slice(0, 4);
-  } else if (oldestWait >= MATCH_TIMEOUT_MS) {
-    if (mode === "afternoon") selected = queued.results;
-    else if (queued.results.length >= 2) selected = queued.results;
-  }
-  if (selected.length === 0) return null;
+  if (!shouldStartMatch(queued.results.length, oldestWait)) return null;
+  const selected = queued.results.slice(0, 4);
   return createMatchRoom(mode, selected);
 }
 
@@ -1730,26 +1770,8 @@ async function createMatchedGame(roomId: string) {
       .prepare("SELECT * FROM room_players WHERE room_id = ? ORDER BY seat_no")
       .bind(roomId)
       .all<DbRoomPlayer>();
-    const humanIds = players.results.flatMap((player) =>
-      player.user_id ? [player.user_id] : [],
-    );
-    const stake = modeStake(room.mode);
-    for (const userId of humanIds) {
-      const balance = await db()
-        .prepare("SELECT velvet FROM users WHERE id = ?")
-        .bind(userId)
-        .first<{ velvet: number }>();
-      if (!balance || balance.velvet < stake) {
-        throw new ApiError(
-          409,
-          "insufficient_velvet",
-          "참가자 중 리그 판돈이 부족한 플레이어가 있습니다.",
-        );
-      }
-    }
     const gameId = `game_${crypto.randomUUID()}`;
-    const pot =
-      room.mode === "afternoon" ? 1_000_000 : stake * humanIds.length;
+    const pot = 0;
     const state = createInitialState({
       gameId,
       roomId,
@@ -1768,13 +1790,7 @@ async function createMatchedGame(roomId: string) {
         isBot: Boolean(player.is_bot),
       })),
     });
-    const statements: D1PreparedStatement[] = humanIds.map((userId) =>
-      db()
-        .prepare(
-          "UPDATE users SET velvet = velvet - ?, updated_at = ? WHERE id = ? AND velvet >= ?",
-        )
-        .bind(stake, now(), userId, stake),
-    );
+    const statements: D1PreparedStatement[] = [];
     statements.push(
       db()
         .prepare(
@@ -1888,9 +1904,7 @@ async function startMatchmaking(user: DbUser, payload: Record<string, unknown>) 
   if (await currentRoom(user.id)) {
     throw new ApiError(409, "already_in_match", "이미 진행 중인 매치가 있습니다.");
   }
-  if (user.velvet < modeStake(mode)) {
-    throw new ApiError(409, "insufficient_velvet", "선택한 리그의 판돈이 부족합니다.");
-  }
+  assertModeLevel(user, mode);
   const timestamp = now();
   await db()
     .prepare(
@@ -2078,7 +2092,7 @@ async function shopMutation(
     if (owned) throw new ApiError(409, "already_owned", "이미 보유한 아이콘입니다.");
     const reservedStake = await reservedStakeForUser(user.id);
     if (user.velvet - reservedStake < icon.price) {
-      throw new ApiError(409, "insufficient_velvet", "리그 판돈을 제외한 벨벳이 부족합니다.");
+      throw new ApiError(409, "insufficient_velvet", "사용 가능한 벨벳이 부족합니다.");
     }
     await db().batch([
       db().prepare("UPDATE users SET velvet = velvet - ?, updated_at = ? WHERE id = ? AND velvet - ? >= ?").bind(icon.price, now(), user.id, reservedStake, icon.price),
@@ -2098,7 +2112,11 @@ async function shopMutation(
 
 async function equipFrame(user: DbUser, payload: Record<string, unknown>) {
   const frameTier = Number(payload.frameTier);
-  const unlockedTier = frameTierForLevel(levelForXp(user.xp));
+  const unlockedTier = retainedFrameTier({
+    highestFrameTier: user.highest_frame_tier,
+    currentLevel: levelForXp(user.xp),
+    equippedFrameTier: user.equipped_frame_tier,
+  });
   if (!Number.isInteger(frameTier) || frameTier < 1 || frameTier > unlockedTier) {
     throw new ApiError(409, "frame_locked", "아직 획득하지 않은 레벨 테두리입니다.");
   }
@@ -2147,7 +2165,7 @@ async function buyBoost(user: DbUser, payload: Record<string, unknown>) {
   }
   const reservedStake = await reservedStakeForUser(user.id);
   if (user.velvet - reservedStake < boost.price) {
-    throw new ApiError(409, "insufficient_velvet", "리그 판돈을 제외한 벨벳이 부족합니다.");
+    throw new ApiError(409, "insufficient_velvet", "사용 가능한 벨벳이 부족합니다.");
   }
   const updatedAt = now();
   await db().batch([

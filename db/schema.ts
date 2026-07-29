@@ -19,6 +19,7 @@ export const users = sqliteTable(
     xp: integer("xp").notNull().default(0),
     equippedIconId: text("equipped_icon_id").notNull().default("moon-deer"),
     equippedFrameTier: integer("equipped_frame_tier").notNull().default(1),
+    highestFrameTier: integer("highest_frame_tier").notNull().default(1),
     musicVolume: integer("music_volume").notNull().default(35),
     createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
     updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),

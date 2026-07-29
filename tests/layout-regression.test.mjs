@@ -52,14 +52,30 @@ test("계정 화면은 안내 문구 없이 중앙 폼과 좌측 상단 로고�
   assert.match(css, /\.account-brand\s*\{[^}]*position:\s*absolute[^}]*top:\s*28px[^}]*left:\s*34px/s);
 });
 
+test("새 접속과 창 종료는 로그인 세션을 유지하지 않는다", () => {
+  const activeCookie = route.match(
+    /function sessionCookie[\s\S]*?(?=function expiredSessionCookie)/,
+  )?.[0] ?? "";
+  assert.doesNotMatch(activeCookie, /Max-Age=/);
+  assert.match(
+    app,
+    /const enter = useCallback\(async \(\) => \{[\s\S]*?await api\("logout", \{ method: "POST" \}\)/,
+  );
+  assert.match(
+    app,
+    /url\.searchParams\.set\("action", "logout"\)[\s\S]*?navigator\.sendBeacon/,
+  );
+  assert.match(app, /<Account onAuthenticated=\{loadAuthenticatedSession\} \/>/);
+});
+
 test("메인로비는 리그 매칭과 2·3·4인 로딩 화면을 제공한다", () => {
   assert.match(app, /<h1>메인로비<\/h1>/);
   assert.match(app, /매칭 시작/);
   assert.match(css, /\.match-player-grid\[data-count="2"\]/);
   assert.match(css, /\.match-player-grid\[data-count="3"\]/);
-  assert.match(route, /const MATCH_TIMEOUT_MS = 60_000/);
-  assert.match(route, /if \(mode === "afternoon"\) selected = queued\.results/);
-  assert.match(route, /else if \(queued\.results\.length >= 2\) selected = queued\.results/);
+  assert.match(route, /shouldStartMatch\(queued\.results\.length, oldestWait\)/);
+  assert.match(route, /botCountForMatch\(participantRows\.length\)/);
+  assert.match(app, /botTierLabel\(matchmaking\.mode\)/);
 });
 
 test("상점과 프로필의 초과 콘텐츠는 고정 캔버스 내부에서 스크롤된다", () => {
@@ -129,8 +145,50 @@ test("낼 카드가 있을 때도 얇게 빛나는 드로우 덱을 선택할 �
   assert.match(css, /\.draw-pile\.is-optional\s*\{[^}]*border:\s*2px solid rgba\(184,255,118,.78\)/s);
 });
 
-test("애프터눈 리그 정산은 승자 100만, 패자 10만 벨벳이다", () => {
-  assert.match(route, /state\.mode === "afternoon"[\s\S]*?\?\s*won[\s\S]*?\?\s*1_000_000[\s\S]*?:\s*100_000/);
+test("선택한 리그의 XP 안내는 매칭 버튼 왼쪽에 표시되고 레벨 조건을 유지한다", () => {
+  assert.doesNotMatch(app, /시작 시 .*벨벳이 차감됩니다/);
+  assert.match(app, /tier:\s*"초보 리그"/);
+  assert.match(app, /description:\s*"XP 감소없음"/);
+  assert.match(app, /tier:\s*"중수 리그"/);
+  assert.match(app, /description:\s*"Lv\. 10 이상 · 더 많은 보상"/);
+  assert.match(app, /tier:\s*"고수 리그"/);
+  assert.match(app, /description:\s*"Lv\. 20 이상 · 아주 많은 보상"/);
+  assert.doesNotMatch(app, /<small>\{MODES\[item\]\.tier\}<\/small>/);
+  assert.doesNotMatch(app, /<em>\{MODES\[item\]\.description\}<\/em>/);
+  assert.match(app, /className=\{`match-stake-note \$\{user\.level < MODES\[mode\]\.minLevel \? "is-locked" : ""\}`\}/);
+  assert.match(app, /<strong>\{MODES\[mode\]\.tier\}<\/strong>/);
+  assert.match(app, /<span>\{MODES\[mode\]\.description\}<\/span>/);
+  assert.match(app, /user\.level < MODES\[mode\]\.minLevel/);
+  assert.match(route, /assertModeLevel\(user, mode\)/);
+  assert.match(route, /turnCount:\s*state\.turnNumber/);
+});
+
+test("프로필은 MY PROFILE 표지만 남기고 컬렉션 소개를 제거한다", () => {
+  assert.match(app, /<p className="eyebrow">MY PROFILE<\/p>/);
+  assert.doesNotMatch(app, /<h1>플레이어 컬렉션<\/h1>/);
+  assert.doesNotMatch(app, /획득한 테두리와 아이콘, 사용 중인 부스트를 관리합니다\./);
+  assert.match(css, /\.profile-heading\s*\{[^}]*min-height:\s*52px/s);
+  assert.match(css, /\.profile-summary\s*\{[^}]*margin-top:\s*10px/s);
+});
+
+test("울주 AI센터 로고와 카드 제출 애니메이션 및 XP 랭킹을 제공한다", () => {
+  assert.match(app, /\/ulju-ai-center-logo\.png/);
+  assert.match(app, /className="played-card-arrival"/);
+  assert.match(css, /@keyframes playedCardRise/);
+  assert.match(app, /XP 랭킹/);
+  assert.match(route, /ORDER BY u\.xp DESC/);
+});
+
+test("획득한 레벨 테두리는 영구 보존되고 흑요석은 광택 있는 검은색이다", () => {
+  assert.match(route, /highest_frame_tier INTEGER NOT NULL DEFAULT 1/);
+  assert.match(route, /highest_frame_tier = MAX\(highest_frame_tier, \?\)/);
+  assert.match(route, /highestFrameTier:\s*user\.highest_frame_tier/);
+  assert.match(app, /const unlockedFrameTier = user\.highestFrameTier/);
+  const obsidian = css.match(/\.level-frame--10\s*\{[\s\S]*?\}/)?.[0] ?? "";
+  assert.match(obsidian, /--frame-color:\s*#07090e/);
+  assert.match(obsidian, /border-top-color:\s*#d8e0ef/);
+  assert.match(obsidian, /0 0 9px rgba\(213,226,250,.62\)/);
+  assert.doesNotMatch(obsidian, /#d8a850|216,168,80/);
 });
 
 test("세 BGM은 화면 전환과 원카드 상태에 따라 하나의 오디오 컨트롤러에서 루프 전환된다", async () => {
