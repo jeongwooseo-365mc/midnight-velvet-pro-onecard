@@ -5,6 +5,7 @@ import test from "node:test";
 const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
 const app = await readFile(new URL("../app/GameApp.tsx", import.meta.url), "utf8");
 const route = await readFile(new URL("../app/api/game/route.ts", import.meta.url), "utf8");
+const boostPolicy = await readFile(new URL("../shared/boost-policy.ts", import.meta.url), "utf8");
 
 test("앱 캔버스는 1440×900 기준으로 가운데 정렬된다", () => {
   assert.match(css, /--canvas-width:\s*1440px/);
@@ -89,8 +90,9 @@ test("상점과 프로필의 초과 콘텐츠는 고정 캔버스 내부에서 �
 
 test("신규 계정 기본 벨벳은 0이고 부스트 이미지를 사용한다", () => {
   assert.match(route, /VALUES \(\?, \?, \?, \?, 0, 0, 'moon-deer'/);
-  assert.match(app, /\/boost-beginner-x2\.png/);
-  assert.match(app, /\/boost-intermediate-x2\.png/);
+  assert.match(boostPolicy, /\/boost-beginner-x2\.png/);
+  assert.match(boostPolicy, /\/boost-intermediate-x2\.png/);
+  assert.match(app, /src=\{boost\.image\}/);
 });
 
 test("매칭 완료는 조작을 먼저 잠그고 5초 안내 뒤 로딩 화면으로 이동한다", () => {
@@ -133,10 +135,27 @@ test("터치 화면용 상단 바와 2열 컬렉션을 제공한다", () => {
   assert.match(css, /@media \(max-width:\s*560px\)[\s\S]*?\.shop-product\s*\{[^}]*min-height:\s*192px/s);
 });
 
+test("가로형 태블릿 인트로의 상단·하단 문구는 안전 여백 안에 표시된다", () => {
+  assert.match(
+    css,
+    /@media \(hover:\s*none\) and \(pointer:\s*coarse\) and \(orientation:\s*landscape\) and \(min-width:\s*821px\)/,
+  );
+  assert.match(
+    css,
+    /\.intro-wordmark\s*\{[^}]*top:\s*max\(50px,calc\(env\(safe-area-inset-top\) \+ 30px\)\)/s,
+  );
+  assert.match(
+    css,
+    /\.intro-footer\s*\{[^}]*bottom:\s*max\(50px,calc\(env\(safe-area-inset-bottom\) \+ 30px\)\)/s,
+  );
+});
+
 test("대기 중 READY 문구를 숨기고 매칭 중에만 경과 시간을 표시한다", () => {
   assert.doesNotMatch(app, />READY</);
   assert.match(app, /\{queued && \(\s*<div className="match-console__status"/s);
   assert.match(app, /formatElapsed\(matchmaking\.elapsedSeconds\)/);
+  assert.match(app, /className="match-console__timer"[\s\S]*?예상 대기시간: ~1분/s);
+  assert.match(css, /\.match-console__timer\s*\{[^}]*display:\s*grid[^}]*justify-items:\s*center/s);
   assert.match(
     css,
     /\.queue-indicator\s*\{[^}]*top:\s*50%[^}]*left:\s*50%[^}]*transform:\s*translate\(-50%,-50%\)/s,
