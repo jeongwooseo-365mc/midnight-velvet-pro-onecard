@@ -25,6 +25,13 @@ import {
   frameTierForLevel,
   retainedFrameTier,
 } from "../../../shared/frame-policy";
+import {
+  BOOSTS,
+  activeBoostBonusBps,
+  boostForId,
+  hasActiveBoostKind,
+  type BoostActivity,
+} from "../../../shared/boost-policy";
 
 export const dynamic = "force-dynamic";
 
@@ -175,27 +182,6 @@ const ICON_SEEDS = [
   { id: "citadel-stag", name: "성채의 수사슴", description: "패배 손실 XP -30%", image: "/icons/icon-citadel-stag.png", price: 10_000_000, velvetBonusBps: 0, xpBonusBps: 0, lossProtectionBps: 3_000 },
   { id: "phoenix-shield", name: "불사조 방패", description: "패배 손실 XP -50%", image: "/icons/icon-phoenix-shield.png", price: 30_000_000, velvetBonusBps: 0, xpBonusBps: 0, lossProtectionBps: 5_000 },
   { id: "eternal-guardian", name: "영원의 수호자", description: "패배 손실 XP -100%", image: "/icons/icon-eternal-guardian.png", price: 80_000_000, velvetBonusBps: 0, xpBonusBps: 0, lossProtectionBps: 10_000 },
-] as const;
-
-const BOOSTS = [
-  {
-    id: "beginner-boost",
-    name: "초급자 부스트",
-    description: "10판 동안 XP 2배",
-    price: 5_000_000,
-    maxLevel: 10,
-    games: 10,
-    xpBonusBps: 10_000,
-  },
-  {
-    id: "intermediate-boost",
-    name: "중급자 부스트",
-    description: "10판 동안 XP 2배",
-    price: 10_000_000,
-    maxLevel: 20,
-    games: 10,
-    xpBonusBps: 10_000,
-  },
 ] as const;
 
 const ROOM_LIMIT = 20;
@@ -891,6 +877,10 @@ async function storeData(user: DbUser) {
     .bind(user.id)
     .all<DbBoost>();
   const boostsById = new Map(boostRows.results.map((boost) => [boost.boost_id, boost]));
+  const boostActivity: BoostActivity[] = boostRows.results.map((boost) => ({
+    boostId: boost.boost_id,
+    remainingGames: boost.remaining_games,
+  }));
   const level = levelForXp(user.xp);
   return {
     user: await userDto(user),
@@ -909,6 +899,9 @@ async function storeData(user: DbUser) {
     boosts: BOOSTS.map((boost) => ({
       ...boost,
       eligible: level <= boost.maxLevel,
+      canPurchase:
+        level <= boost.maxLevel &&
+        !hasActiveBoostKind(boostActivity, boost.kind),
       owned: boostsById.has(boost.id),
       activeGames: boostsById.get(boost.id)?.remaining_games ?? 0,
     })),
@@ -1000,17 +993,21 @@ async function settleGame(state: GameState) {
       .prepare("SELECT * FROM user_boost_inventory WHERE user_id = ? AND remaining_games > 0")
       .bind(user.id)
       .all<DbBoost>();
-    const boostBonusBps = boosts.results.reduce(
-      (sum, boost) =>
-        sum + (BOOSTS.find((item) => item.id === boost.boost_id)?.xpBonusBps ?? 0),
-      0,
+    const boostActivity: BoostActivity[] = boosts.results.map((boost) => ({
+      boostId: boost.boost_id,
+      remainingGames: boost.remaining_games,
+    }));
+    const xpBoostBonusBps = activeBoostBonusBps(boostActivity, "xp");
+    const velvetBoostBonusBps = activeBoostBonusBps(
+      boostActivity,
+      "velvet",
     );
     const xpReward = xpRewardForResult({
       mode: state.mode,
       won,
       turnCount: state.turnNumber,
       currentXp: user.xp,
-      xpBonusBps: (icon?.xp_bonus_bps ?? 0) + boostBonusBps,
+      xpBonusBps: (icon?.xp_bonus_bps ?? 0) + xpBoostBonusBps,
       lossProtectionBps: icon?.loss_protection_bps ?? 0,
     });
     const levelBefore = levelForXp(user.xp);
@@ -1030,6 +1027,7 @@ async function settleGame(state: GameState) {
       won,
       state.turnNumber,
       icon?.velvet_bonus_bps ?? 0,
+      velvetBoostBonusBps,
     );
     entries.push({
       playerId: player.id,
@@ -2154,13 +2152,30 @@ async function updateSettings(user: DbUser, payload: Record<string, unknown>) {
 
 async function buyBoost(user: DbUser, payload: Record<string, unknown>) {
   const boostId = requiredString(payload.boostId, "부스트 ID", 3, 80);
-  const boost = BOOSTS.find((item) => item.id === boostId);
+  const boost = boostForId(boostId);
   if (!boost) throw new ApiError(404, "boost_not_found", "부스트를 찾을 수 없습니다.");
   if (levelForXp(user.xp) > boost.maxLevel) {
     throw new ApiError(
       409,
       "boost_level_exceeded",
       `${boost.maxLevel}레벨 이하에서만 구매할 수 있습니다.`,
+    );
+  }
+  const activeBoostRows = await db()
+    .prepare(
+      "SELECT * FROM user_boost_inventory WHERE user_id = ? AND remaining_games > 0",
+    )
+    .bind(user.id)
+    .all<DbBoost>();
+  const activeBoosts: BoostActivity[] = activeBoostRows.results.map((entry) => ({
+    boostId: entry.boost_id,
+    remainingGames: entry.remaining_games,
+  }));
+  if (hasActiveBoostKind(activeBoosts, boost.kind)) {
+    throw new ApiError(
+      409,
+      "boost_kind_already_active",
+      "같은 종류의 부스트를 모두 사용한 뒤 다시 구매할 수 있습니다.",
     );
   }
   const reservedStake = await reservedStakeForUser(user.id);
