@@ -7,7 +7,7 @@
     "dev": "tauri dev",
     "build:windows": "tauri build --bundles nsis",
     "init:android": "tauri android init --ci --skip-targets-install && node scripts/configure-android.mjs",
-    "build:android": "tauri android build --debug --apk --target aarch64 armv7"
+    "build:android": "tauri android build --apk --target aarch64 armv7"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.11.4"

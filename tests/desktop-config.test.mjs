@@ -92,8 +92,9 @@ test("Android 앱은 태블릿용 가로 화면과 Android 7 이상을 지원한
 test("Android 빌드는 ARM 32·64비트 설치용 APK를 생성한다", () => {
   assert.match(
     desktopPackage.scripts["build:android"],
-    /--debug --apk --target aarch64 armv7/,
+    /android build --apk --target aarch64 armv7/,
   );
+  assert.doesNotMatch(desktopPackage.scripts["build:android"], /--debug/);
   assert.match(
     desktopPackage.scripts["init:android"],
     /android init --ci --skip-targets-install/,
@@ -109,6 +110,8 @@ test("자동화는 웹 검증 후 Windows Setup과 Android APK를 Artifact로 �
   assert.match(workflow, /android-actions\/setup-android@v3/);
   assert.match(workflow, /aarch64-linux-android,armv7-linux-androideabi/);
   assert.match(workflow, /npm run build:android/);
+  assert.match(workflow, /apksigner" sign/);
+  assert.match(workflow, /apksigner" verify --verbose/);
   assert.match(workflow, /Midnight-Velvet-Pro-Onecard-Android-Tablet\.apk/);
   assert.match(workflow, /actions\/upload-artifact@v4/);
 });

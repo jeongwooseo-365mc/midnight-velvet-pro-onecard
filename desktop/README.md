@@ -53,7 +53,7 @@ npm run build:android
 APK:
 
 ```text
-desktop/src-tauri/gen/android/app/build/outputs/apk/**/debug/*.apk
+desktop/src-tauri/gen/android/app/build/outputs/apk/**/release/*.apk
 ```
 
 Android 7(API 24) 이상 ARM 태블릿에서 설치할 수 있는 가로 화면용 APK입니다.
@@ -73,7 +73,7 @@ GitHub 저장소의 Actions 실행 화면에서 Artifact ZIP을 내려받을 수
 
 - 현재 설치 파일은 Windows 코드 서명이 없는 구성을 기준으로 합니다.
 - 코드 서명 인증서가 없으면 Windows SmartScreen에 알 수 없는 게시자 경고가 표시될 수 있습니다.
-- Android APK는 직접 설치용 디버그 인증서로 서명되며, 동일한 인증서가 자동 빌드 사이에 유지됩니다.
+- Android APK는 직접 설치용 인증서로 서명되며, 동일한 인증서가 자동 빌드 사이에 유지됩니다.
 - Android에서 처음 설치할 때는 브라우저 또는 파일 앱의 `알 수 없는 앱 설치` 권한을 한 번 허용해야 합니다.
 - Tauri Updater는 아직 연결하지 않았습니다. 얇은 원격 클라이언트이므로 웹 화면과 게임 규칙은 서버 배포만으로 갱신됩니다.
 - 앱 자체의 창 설정이나 권한이 바뀌면 새 설치 파일을 빌드해야 합니다.

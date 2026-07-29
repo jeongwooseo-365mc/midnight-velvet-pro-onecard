@@ -111,6 +111,22 @@ jobs:
           path: ~/.android/debug.keystore
           key: midnight-velvet-android-debug-signing-v1
 
+      - name: Prepare Android install signature
+        shell: bash
+        run: |
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            mkdir -p "$HOME/.android"
+            keytool -genkeypair -noprompt \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -dname "CN=Midnight Velvet Android,O=Midnight Velvet,C=KR" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000
+          fi
+
       - name: Install Android NDK
         run: sdkmanager "ndk;27.2.12479018"
 
@@ -125,17 +141,27 @@ jobs:
         working-directory: desktop
         run: npm run init:android
 
-      - name: Build installable Android APK
+      - name: Build optimized Android APK
         working-directory: desktop
         run: npm run build:android
 
-      - name: Prepare Android APK
+      - name: Sign Android APK
         shell: bash
         run: |
-          apk_path=$(find desktop/src-tauri/gen/android/app/build/outputs/apk -type f -name '*debug*.apk' -print -quit)
+          apk_path=$(find desktop/src-tauri/gen/android/app/build/outputs/apk -type f -name '*release*.apk' -print -quit)
           test -n "$apk_path"
+          build_tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          test -n "$build_tools"
           mkdir -p desktop/dist
-          cp "$apk_path" desktop/dist/Midnight-Velvet-Pro-Onecard-Android-Tablet.apk
+          "$build_tools/zipalign" -f 4 "$apk_path" desktop/dist/android-tablet-aligned.apk
+          "$build_tools/apksigner" sign \
+            --ks "$HOME/.android/debug.keystore" \
+            --ks-key-alias androiddebugkey \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --out desktop/dist/Midnight-Velvet-Pro-Onecard-Android-Tablet.apk \
+            desktop/dist/android-tablet-aligned.apk
+          "$build_tools/apksigner" verify --verbose desktop/dist/Midnight-Velvet-Pro-Onecard-Android-Tablet.apk
 
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
