@@ -7,9 +7,9 @@ const MODE_MINIMUM_LEVEL: Record<Mode, number> = {
 };
 
 const VELVET_PER_TURN: Record<Mode, number> = {
-  afternoon: 1_000,
+  afternoon: 2_000,
   twilight: 5_000,
-  midnight: 10_000,
+  midnight: 12_500,
 };
 
 export function minimumLevelForMode(mode: Mode) {
@@ -24,13 +24,18 @@ export function velvetRewardForResult(
   mode: Mode,
   won: boolean,
   turnCount: number,
-  velvetBonusBps = 0,
+  winningIconBonusBps = 0,
+  velvetBoostBonusBps = 0,
 ) {
   const turns = Math.max(0, Math.floor(turnCount));
   const base = turns * VELVET_PER_TURN[mode] * (won ? 4 : 1);
-  const bonus = won
-    ? Math.floor((base * Math.max(0, velvetBonusBps)) / 10_000)
+  const winningIconBonus = won
+    ? Math.floor((base * Math.max(0, winningIconBonusBps)) / 10_000)
     : 0;
+  const boostBonus = Math.floor(
+    (base * Math.max(0, velvetBoostBonusBps)) / 10_000,
+  );
+  const bonus = winningIconBonus + boostBonus;
   return { base, bonus, earned: base + bonus };
 }
 
@@ -45,7 +50,9 @@ export function xpRewardForResult(input: {
   const turns = Math.max(0, Math.floor(input.turnCount));
   const multiplier =
     input.mode === "afternoon"
-      ? 1
+      ? input.won
+        ? 2
+        : 1
       : input.mode === "twilight"
         ? input.won
           ? 4
