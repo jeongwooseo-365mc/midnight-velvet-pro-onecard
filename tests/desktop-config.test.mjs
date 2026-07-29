@@ -42,12 +42,14 @@ test("데스크톱 창은 1440×900 기준 전체화면으로 시작하고 F11 �
   assert.match(app, /appWindow\.setFullscreen\(!fullscreen\)/);
 });
 
-test("운영 원격 화면에는 전체화면 확인과 변경 권한만 허용한다", () => {
+test("운영 원격 화면에는 게임 종료와 전체화면 전환 권한만 허용한다", () => {
   assert.deepEqual(remoteCapability.remote.urls, [productionUrl]);
   assert.deepEqual(remoteCapability.permissions, [
+    "core:window:allow-close",
     "core:window:allow-is-fullscreen",
     "core:window:allow-set-fullscreen",
   ]);
+  assert.match(app, /getCurrentWindow\(\)\.close\(\)/);
 });
 
 test("릴리스 앱은 Windows 콘솔을 숨기고 NSIS 설치 파일만 생성한다", () => {
