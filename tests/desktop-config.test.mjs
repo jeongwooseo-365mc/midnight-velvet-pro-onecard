@@ -40,6 +40,26 @@ const configureAndroid = await readFile(
   new URL("../desktop/scripts/configure-android.mjs", import.meta.url),
   "utf8",
 );
+const androidAdaptiveIcon = await readFile(
+  new URL(
+    "../desktop/src-tauri/icons/android/mipmap-anydpi-v26/ic_launcher.xml",
+    import.meta.url,
+  ),
+  "utf8",
+);
+const androidIconBackground = await readFile(
+  new URL(
+    "../desktop/src-tauri/icons/android/values/ic_launcher_background.xml",
+    import.meta.url,
+  ),
+  "utf8",
+);
+const androidLauncherIcon = await readFile(
+  new URL(
+    "../desktop/src-tauri/icons/android/mipmap-xxxhdpi/ic_launcher.png",
+    import.meta.url,
+  ),
+);
 const workflow = await readFile(
   new URL("../.github/workflows/build-windows-setup.yml", import.meta.url),
   "utf8",
@@ -85,8 +105,20 @@ test("Android 앱은 태블릿용 가로 화면과 Android 7 이상을 지원한
   assert.equal(androidConfig.app.windows[0].url, productionUrl);
   assert.equal(androidConfig.app.windows[0].fullscreen, true);
   assert.match(configureAndroid, /sensorLandscape/);
+  assert.match(configureAndroid, /WindowInsets\.Type\.systemBars\(\)/);
+  assert.match(configureAndroid, /SYSTEM_UI_FLAG_HIDE_NAVIGATION/);
+  assert.match(configureAndroid, /onWindowFocusChanged/);
   assert.match(mobileRust, /cfg_attr\(mobile, tauri::mobile_entry_point\)/);
   assert.match(cargoManifest, /crate-type = \["staticlib", "cdylib", "rlib"\]/);
+});
+
+test("Android 앱은 데스크톱 문양을 런처 아이콘으로 사용한다", () => {
+  assert.match(configureAndroid, /icons\/android/);
+  assert.match(configureAndroid, /@mipmap\/ic_launcher/);
+  assert.match(androidAdaptiveIcon, /@mipmap\/ic_launcher_foreground/);
+  assert.match(androidIconBackground, /#08060A/);
+  assert.equal(androidLauncherIcon.readUInt32BE(16), 192);
+  assert.equal(androidLauncherIcon.readUInt32BE(20), 192);
 });
 
 test("Android 빌드는 ARM 32·64비트 설치용 APK를 생성한다", () => {
