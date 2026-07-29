@@ -251,17 +251,14 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .level-frame--8 { --frame-color: #a76de2; }
 .level-frame--9 { --frame-color: #e35674; }
 .level-frame--10 {
-  --frame-color: #07090e;
-  border-top-color: #d8e0ef;
-  border-right-color: #11141c;
-  border-bottom-color: #010205;
-  border-left-color: #667083;
+  --frame-color: #0b1020;
+  border-color: #0b1020;
   box-shadow:
-    inset 0 0 0 3px #05060a,
-    inset 0 0 0 4px rgba(255,255,255,.34),
-    0 0 0 1px rgba(190,204,229,.52),
-    0 0 9px rgba(213,226,250,.62),
-    0 0 22px rgba(5,7,12,.96);
+    inset 0 0 0 3px #03050b,
+    inset 0 0 0 4px rgba(127,155,211,.18),
+    0 0 0 1px rgba(91,117,172,.42),
+    0 0 9px rgba(103,139,209,.46),
+    0 0 22px rgba(3,5,11,.98);
 }
 .level-frame--11 { --frame-color: #efff9b; box-shadow: inset 0 0 0 3px #17121b,0 0 0 2px #c05bdd,0 0 24px rgba(178,255,115,.58); }
 .velvet-amount { display: inline-flex!important; align-items: center; gap: 6px; white-space: nowrap; }
@@ -668,6 +665,13 @@ body {
   grid-template-columns: 1fr;
   place-items: center;
   overflow: hidden;
+}
+.account-exit-button {
+  position: absolute;
+  top: 28px;
+  right: 34px;
+  z-index: 4;
+  min-height: 42px;
 }
 .account-brand {
   position: absolute;
@@ -1421,6 +1425,13 @@ body {
 }
 
 @media (max-width: 560px) {
+  .account-exit-button {
+    top: 18px;
+    right: 18px;
+    min-height: 38px;
+    padding-inline: 14px;
+    font-size: .72rem;
+  }
   .topbar .brand-logo--compact img { width: 48px; height: 48px; }
   .topbar .brand-logo > span { display: none; }
   .topbar__actions { gap: 7px; }
