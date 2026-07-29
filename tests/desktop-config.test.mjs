@@ -89,8 +89,13 @@ test("운영 원격 화면에는 게임 종료와 전체화면 전환 권한만 
     "core:window:allow-close",
     "core:window:allow-is-fullscreen",
     "core:window:allow-set-fullscreen",
+    "process:allow-exit",
   ]);
+  assert.match(app, /window\.__TAURI__\?\.process\?\.exit/);
+  assert.match(app, /nativeExit\(0\)/);
   assert.match(app, /getCurrentWindow\(\)\.close\(\)/);
+  assert.match(mobileRust, /tauri_plugin_process::init\(\)/);
+  assert.match(cargoManifest, /tauri-plugin-process = "2"/);
 });
 
 test("릴리스 앱은 Windows 콘솔을 숨기고 NSIS 설치 파일만 생성한다", () => {
@@ -101,16 +106,25 @@ test("릴리스 앱은 Windows 콘솔을 숨기고 NSIS 설치 파일만 생성�
 
 test("Android 앱은 태블릿용 가로 화면과 Android 7 이상을 지원한다", () => {
   assert.equal(androidConfig.bundle.android.minSdkVersion, 24);
+  assert.equal(androidConfig.bundle.android.versionCode, 1001);
   assert.equal(androidConfig.bundle.category, "CardGame");
+  assert.equal(androidConfig.productName, "원카드");
   assert.equal(androidConfig.app.windows[0].url, productionUrl);
   assert.equal(androidConfig.app.windows[0].fullscreen, true);
   assert.match(configureAndroid, /sensorLandscape/);
-  assert.match(configureAndroid, /WindowInsets\.Type\.systemBars\(\)/);
-  assert.match(configureAndroid, /SYSTEM_UI_FLAG_HIDE_NAVIGATION/);
+  assert.match(configureAndroid, /WindowInsetsCompat\.Type\.systemBars\(\)/);
+  assert.match(configureAndroid, /window\.decorView\.post/);
+  assert.match(configureAndroid, /runCatching/);
+  assert.match(configureAndroid, /enableEdgeToEdge\(\)/);
   assert.match(configureAndroid, /onWindowFocusChanged/);
   assert.doesNotMatch(configureAndroid, /app\.tauri\.activity\.TauriActivity/);
   assert.match(mobileRust, /cfg_attr\(mobile, tauri::mobile_entry_point\)/);
   assert.match(cargoManifest, /crate-type = \["staticlib", "cdylib", "rlib"\]/);
+});
+
+test("Android 런처와 앱 목록에는 짧은 이름 원카드를 표시한다", () => {
+  assert.match(configureAndroid, /setAndroidAttribute\(\s*landscapeActivity,\s*"label",\s*"원카드"/s);
+  assert.match(configureAndroid, /setAndroidAttribute\(\s*setAndroidAttribute\([\s\S]*"label",\s*"원카드"/);
 });
 
 test("Android 앱은 데스크톱 문양을 런처 아이콘으로 사용한다", () => {

@@ -33,7 +33,7 @@ if (!application) {
   throw new Error("Android application 설정을 찾지 못했습니다.");
 }
 
-const configuredActivity = activity.includes("android:screenOrientation=")
+const landscapeActivity = activity.includes("android:screenOrientation=")
   ? activity.replace(
       /android:screenOrientation="[^"]*"/,
       'android:screenOrientation="sensorLandscape"',
@@ -51,10 +51,19 @@ function setAndroidAttribute(tag, name, value) {
     : tag.replace(/>$/, `\n        android:${name}="${value}">`);
 }
 
+const configuredActivity = setAndroidAttribute(
+  landscapeActivity,
+  "label",
+  "원카드",
+);
 const configuredApplication = setAndroidAttribute(
-  setAndroidAttribute(application, "icon", "@mipmap/ic_launcher"),
-  "roundIcon",
-  "@mipmap/ic_launcher_round",
+  setAndroidAttribute(
+    setAndroidAttribute(application, "icon", "@mipmap/ic_launcher"),
+    "roundIcon",
+    "@mipmap/ic_launcher_round",
+  ),
+  "label",
+  "원카드",
 );
 
 await writeFile(
@@ -98,45 +107,39 @@ if (!packageName) {
 
 const immersiveMainActivity = `package ${packageName}
 
-import android.os.Build
 import android.os.Bundle
-import android.view.View
-import android.view.WindowInsets
-import android.view.WindowInsetsController
+import androidx.activity.enableEdgeToEdge
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
+    enableEdgeToEdge()
     super.onCreate(savedInstanceState)
-    hideSystemBars()
+    scheduleSystemBarHide()
   }
 
   override fun onResume() {
     super.onResume()
-    hideSystemBars()
+    scheduleSystemBarHide()
   }
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     super.onWindowFocusChanged(hasFocus)
-    if (hasFocus) hideSystemBars()
+    if (hasFocus) scheduleSystemBarHide()
   }
 
-  private fun hideSystemBars() {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      window.setDecorFitsSystemWindows(false)
-      window.insetsController?.apply {
-        hide(WindowInsets.Type.systemBars())
-        systemBarsBehavior =
-          WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+  private fun scheduleSystemBarHide() {
+    window.decorView.post {
+      runCatching {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+          hide(WindowInsetsCompat.Type.systemBars())
+          systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
       }
-    } else {
-      @Suppress("DEPRECATION")
-      window.decorView.systemUiVisibility =
-        View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-          View.SYSTEM_UI_FLAG_FULLSCREEN or
-          View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-          View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-          View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
-          View.SYSTEM_UI_FLAG_LAYOUT_STABLE
     }
   }
 }

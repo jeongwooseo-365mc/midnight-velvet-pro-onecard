@@ -13,6 +13,7 @@
   "permissions": [
     "core:window:allow-close",
     "core:window:allow-is-fullscreen",
-    "core:window:allow-set-fullscreen"
+    "core:window:allow-set-fullscreen",
+    "process:allow-exit"
   ]
 }

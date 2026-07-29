@@ -30,9 +30,14 @@ type TauriWindowHandle = {
   setFullscreen: (fullscreen: boolean) => Promise<void>;
 };
 
+type TauriProcessHandle = {
+  exit?: (code?: number) => Promise<void>;
+};
+
 declare global {
   interface Window {
     __TAURI__?: {
+      process?: TauriProcessHandle;
       window?: {
         getCurrentWindow?: () => TauriWindowHandle;
       };
@@ -2072,6 +2077,11 @@ export default function GameApp() {
   };
 
   const exitGame = async () => {
+    const nativeExit = window.__TAURI__?.process?.exit;
+    if (nativeExit) {
+      await nativeExit(0);
+      return;
+    }
     const getCurrentWindow = window.__TAURI__?.window?.getCurrentWindow;
     if (getCurrentWindow) {
       await getCurrentWindow().close();
