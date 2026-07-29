@@ -83,13 +83,18 @@ type RankingPlayer = {
 
 type BoostProduct = {
   id: string;
+  kind: "xp" | "velvet";
+  tier: "beginner" | "intermediate";
   name: string;
   description: string;
+  image: string;
   price: number;
   maxLevel: number;
   games: number;
   xpBonusBps: number;
+  velvetBonusBps: number;
   eligible: boolean;
+  canPurchase: boolean;
   owned: boolean;
   activeGames: number;
 };
@@ -916,8 +921,11 @@ function Lobby({
             {queued && (
               <div className="match-console__status" aria-live="polite">
                 <span>{MODES[matchmaking.mode].label} 리그 탐색 중</span>
-                <strong>{formatElapsed(matchmaking.elapsedSeconds)}</strong>
-                <small>대기 인원 {matchmaking.waitingCount}/4</small>
+                <span className="match-console__timer">
+                  <strong>{formatElapsed(matchmaking.elapsedSeconds)}</strong>
+                  <small>예상 대기시간: ~1분</small>
+                </span>
+                <small className="match-console__waiting-count">대기 인원 {matchmaking.waitingCount}/4</small>
               </div>
             )}
             <div className="match-console__actions">
@@ -1342,12 +1350,12 @@ function Shop({
               <article className="boost-card velvet-panel" key={boost.id}>
                 <img
                   className="boost-card__image"
-                  src={boost.id === "beginner-boost" ? "/boost-beginner-x2.png" : "/boost-intermediate-x2.png"}
+                  src={boost.image}
                   alt=""
                   aria-hidden="true"
                 />
                 <div>
-                  <p className="eyebrow">XP BOOST · {boost.games} GAMES</p>
+                  <p className="eyebrow">{boost.kind === "xp" ? "XP" : "VELVET"} BOOST · {boost.games} GAMES</p>
                   <h2>{boost.name}</h2>
                   <p>{boost.description} · Lv.{boost.maxLevel} 이하 구매 가능</p>
                   {boost.activeGames > 0 && <span className="bonus-pill">현재 {boost.activeGames}판 남음</span>}
@@ -1356,7 +1364,7 @@ function Shop({
                   <VelvetAmount value={boost.price} />
                   <button
                     className="button button--gold"
-                    disabled={!boost.eligible || user.velvet - user.reservedVelvet < boost.price || busy}
+                    disabled={!boost.canPurchase || user.velvet - user.reservedVelvet < boost.price || busy}
                     onClick={() => onBuyBoost(boost.id)}
                   >
                     {boost.eligible ? "구매" : "레벨 초과"}
@@ -1515,7 +1523,7 @@ function Profile({
               <article key={boost.id}>
                 <img
                   className="boost-card__image"
-                  src={boost.id === "beginner-boost" ? "/boost-beginner-x2.png" : "/boost-intermediate-x2.png"}
+                  src={boost.image}
                   alt=""
                   aria-hidden="true"
                 />
