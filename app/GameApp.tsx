@@ -25,6 +25,7 @@ type Mode = "afternoon" | "twilight" | "midnight";
 type BgmMode = "lobby" | "game" | "one-card";
 
 type TauriWindowHandle = {
+  close: () => Promise<void>;
   isFullscreen: () => Promise<boolean>;
   setFullscreen: (fullscreen: boolean) => Promise<void>;
 };
@@ -685,8 +686,10 @@ function Intro({
 
 function Account({
   onAuthenticated,
+  onExit,
 }: {
   onAuthenticated: (user: User) => void | Promise<void>;
+  onExit: () => void | Promise<void>;
 }) {
   const [tab, setTab] = useState<"login" | "register">("login");
   const [nickname, setNickname] = useState("");
@@ -738,6 +741,13 @@ function Account({
 
   return (
     <main className="scene scene--account">
+      <button
+        className="button button--ghost account-exit-button"
+        type="button"
+        onClick={() => void onExit()}
+      >
+        게임 종료
+      </button>
       <header className="account-brand" aria-label="미드나이트 벨벳 프로 원카드">
         <Mark compact />
         <EnglishWordmark compact />
@@ -1454,7 +1464,7 @@ function Profile({
           <div className="profile-summary__actions">
             <button className="button button--outline" onClick={() => { setDraftVolume(user.musicVolume); setSettingsOpen(true); }}>설정</button>
             <button className="button button--outline" onClick={() => setRulebookOpen(true)}>룰북</button>
-            <button className="button button--ghost" onClick={onLogout}>로그아웃</button>
+            <button className="button button--ghost" onClick={onLogout}>종료</button>
           </div>
         </div>
         <div className="profile-tabs" role="tablist" aria-label="보유 항목">
@@ -2061,9 +2071,18 @@ export default function GameApp() {
     setScene("account");
   };
 
+  const exitGame = async () => {
+    const getCurrentWindow = window.__TAURI__?.window?.getCurrentWindow;
+    if (getCurrentWindow) {
+      await getCurrentWindow().close();
+      return;
+    }
+    window.close();
+  };
+
   if (screen === "intro") return <Intro onReady={enter} />;
   if (screen === "account" || !user) {
-    return <Account onAuthenticated={loadAuthenticatedSession} />;
+    return <Account onAuthenticated={loadAuthenticatedSession} onExit={exitGame} />;
   }
   if (screen === "lobby") {
     return (
