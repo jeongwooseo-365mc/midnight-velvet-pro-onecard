@@ -106,6 +106,7 @@ test("자동화는 웹 검증 후 Windows Setup과 Android APK를 Artifact로 �
   assert.match(workflow, /needs: verify-web/);
   assert.match(workflow, /npm run build:windows/);
   assert.match(workflow, /bundle\/nsis\/\*-setup\.exe/);
+  assert.match(workflow, /android-actions\/setup-android@v3/);
   assert.match(workflow, /aarch64-linux-android,armv7-linux-androideabi/);
   assert.match(workflow, /npm run build:android/);
   assert.match(workflow, /Midnight-Velvet-Pro-Onecard-Android-Tablet\.apk/);
