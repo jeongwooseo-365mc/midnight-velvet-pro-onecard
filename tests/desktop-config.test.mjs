@@ -108,6 +108,7 @@ test("Android 앱은 태블릿용 가로 화면과 Android 7 이상을 지원한
   assert.match(configureAndroid, /WindowInsets\.Type\.systemBars\(\)/);
   assert.match(configureAndroid, /SYSTEM_UI_FLAG_HIDE_NAVIGATION/);
   assert.match(configureAndroid, /onWindowFocusChanged/);
+  assert.doesNotMatch(configureAndroid, /app\.tauri\.activity\.TauriActivity/);
   assert.match(mobileRust, /cfg_attr\(mobile, tauri::mobile_entry_point\)/);
   assert.match(cargoManifest, /crate-type = \["staticlib", "cdylib", "rlib"\]/);
 });
