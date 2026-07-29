@@ -1,9 +1,13 @@
 [package]
 name = "midnight-velvet-pro-onecard"
 version = "0.1.0"
-description = "미드나이트 벨벳 프로 원카드 데스크톱 클라이언트"
+description = "미드나이트 벨벳 프로 원카드 설치형 클라이언트"
 authors = ["Midnight Velvet"]
 edition = "2021"
+
+[lib]
+name = "midnight_velvet_pro_onecard_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

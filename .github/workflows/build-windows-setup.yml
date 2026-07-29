@@ -1,4 +1,4 @@
-name: Build Windows Setup
+name: Build Windows Setup and Android APK
 
 on:
   push:
@@ -68,5 +68,76 @@ jobs:
         with:
           name: Midnight-Velvet-Pro-Onecard-Windows-Setup
           path: desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  build-android:
+    name: Build Android tablet APK
+    needs: verify-web
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Rust with Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Cache Rust build
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Preserve Android install signature
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: midnight-velvet-android-debug-signing-v1
+
+      - name: Install Android NDK
+        run: sdkmanager "ndk;27.2.12479018"
+
+      - name: Select Android NDK
+        run: echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: npm ci
+
+      - name: Initialize Android tablet project
+        working-directory: desktop
+        run: npm run init:android
+
+      - name: Build installable Android APK
+        working-directory: desktop
+        run: npm run build:android
+
+      - name: Prepare Android APK
+        shell: bash
+        run: |
+          apk_path=$(find desktop/src-tauri/gen/android/app/build/outputs/apk -type f -name '*debug*.apk' -print -quit)
+          test -n "$apk_path"
+          mkdir -p desktop/dist
+          cp "$apk_path" desktop/dist/Midnight-Velvet-Pro-Onecard-Android-Tablet.apk
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Midnight-Velvet-Pro-Onecard-Android-Tablet-APK
+          path: desktop/dist/Midnight-Velvet-Pro-Onecard-Android-Tablet.apk
           if-no-files-found: error
           retention-days: 30

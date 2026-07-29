@@ -1,0 +1,23 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "미드나이트 벨벳 프로 원카드",
+        "url": "https://onecard-arena.exact-dove-3008.chatgpt.site",
+        "fullscreen": true,
+        "decorations": false,
+        "resizable": true
+      }
+    ]
+  },
+  "bundle": {
+    "targets": "all",
+    "category": "CardGame",
+    "android": {
+      "minSdkVersion": 24,
+      "versionCode": 1000
+    }
+  }
+}

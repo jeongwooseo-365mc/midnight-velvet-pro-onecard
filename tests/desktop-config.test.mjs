@@ -6,6 +6,12 @@ const productionUrl = "https://onecard-arena.exact-dove-3008.chatgpt.site";
 const tauriConfig = JSON.parse(
   await readFile(new URL("../desktop/src-tauri/tauri.conf.json", import.meta.url), "utf8"),
 );
+const androidConfig = JSON.parse(
+  await readFile(
+    new URL("../desktop/src-tauri/tauri.android.conf.json", import.meta.url),
+    "utf8",
+  ),
+);
 const remoteCapability = JSON.parse(
   await readFile(
     new URL(
@@ -17,6 +23,21 @@ const remoteCapability = JSON.parse(
 );
 const mainRust = await readFile(
   new URL("../desktop/src-tauri/src/main.rs", import.meta.url),
+  "utf8",
+);
+const mobileRust = await readFile(
+  new URL("../desktop/src-tauri/src/lib.rs", import.meta.url),
+  "utf8",
+);
+const cargoManifest = await readFile(
+  new URL("../desktop/src-tauri/Cargo.toml", import.meta.url),
+  "utf8",
+);
+const desktopPackage = JSON.parse(
+  await readFile(new URL("../desktop/package.json", import.meta.url), "utf8"),
+);
+const configureAndroid = await readFile(
+  new URL("../desktop/scripts/configure-android.mjs", import.meta.url),
   "utf8",
 );
 const workflow = await readFile(
@@ -58,11 +79,35 @@ test("릴리스 앱은 Windows 콘솔을 숨기고 NSIS 설치 파일만 생성�
   assert.equal(tauriConfig.bundle.windows.nsis.installMode, "currentUser");
 });
 
-test("자동화는 웹 검증 후 Windows에서 NSIS Setup을 Artifact로 올린다", () => {
+test("Android 앱은 태블릿용 가로 화면과 Android 7 이상을 지원한다", () => {
+  assert.equal(androidConfig.bundle.android.minSdkVersion, 24);
+  assert.equal(androidConfig.bundle.category, "CardGame");
+  assert.equal(androidConfig.app.windows[0].url, productionUrl);
+  assert.equal(androidConfig.app.windows[0].fullscreen, true);
+  assert.match(configureAndroid, /sensorLandscape/);
+  assert.match(mobileRust, /cfg_attr\(mobile, tauri::mobile_entry_point\)/);
+  assert.match(cargoManifest, /crate-type = \["staticlib", "cdylib", "rlib"\]/);
+});
+
+test("Android 빌드는 ARM 32·64비트 설치용 APK를 생성한다", () => {
+  assert.match(
+    desktopPackage.scripts["build:android"],
+    /--debug --apk --target aarch64 armv7/,
+  );
+  assert.match(
+    desktopPackage.scripts["init:android"],
+    /android init --ci --skip-targets-install/,
+  );
+});
+
+test("자동화는 웹 검증 후 Windows Setup과 Android APK를 Artifact로 올린다", () => {
   assert.match(workflow, /runs-on: ubuntu-latest/);
   assert.match(workflow, /runs-on: windows-latest/);
   assert.match(workflow, /needs: verify-web/);
   assert.match(workflow, /npm run build:windows/);
   assert.match(workflow, /bundle\/nsis\/\*-setup\.exe/);
+  assert.match(workflow, /aarch64-linux-android,armv7-linux-androideabi/);
+  assert.match(workflow, /npm run build:android/);
+  assert.match(workflow, /Midnight-Velvet-Pro-Onecard-Android-Tablet\.apk/);
   assert.match(workflow, /actions\/upload-artifact@v4/);
 });
