@@ -4,6 +4,7 @@ import test from "node:test";
 
 const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
 const app = await readFile(new URL("../app/GameApp.tsx", import.meta.url), "utf8");
+const layout = await readFile(new URL("../app/layout.tsx", import.meta.url), "utf8");
 const route = await readFile(new URL("../app/api/game/route.ts", import.meta.url), "utf8");
 const boostPolicy = await readFile(new URL("../shared/boost-policy.ts", import.meta.url), "utf8");
 
@@ -15,6 +16,19 @@ test("앱 캔버스는 1440×900 기준으로 가운데 정렬된다", () => {
     css,
     /margin:\s*max\(0px,\s*calc\(\(100svh\s*-\s*var\(--canvas-height\)\)\s*\/\s*2\)\)\s*auto/,
   );
+});
+
+test("16:10 캔버스는 화면 안에서 비율을 유지하고 휴대폰 가로 화면은 별도 배치를 사용한다", () => {
+  assert.match(app, /Math\.min\(1,\s*width\s*\/\s*1440,\s*height\s*\/\s*900\)/);
+  assert.match(app, /height <= 540/);
+  assert.match(app, /dataset\.viewportLayout = phoneLandscape \? "phone" : "canvas"/);
+  assert.match(css, /transform:\s*scale\(var\(--viewport-scale,\s*1\)\)/);
+  assert.match(
+    css,
+    /@media\s*\(orientation:\s*landscape\)\s*and\s*\(max-height:\s*540px\)/,
+  );
+  assert.match(css, /height:\s*100dvh/);
+  assert.match(layout, /viewportFit:\s*"cover"/);
 });
 
 test("브라우저가 더 클 때 바깥 여백은 기본색으로 남는다", () => {

@@ -1612,6 +1612,34 @@ export default function GameApp() {
   const startingGameRequest = useRef<string | null>(null);
 
   useEffect(() => {
+    const root = document.documentElement;
+    const updateViewportLayout = () => {
+      const viewport = window.visualViewport;
+      const width = viewport?.width ?? window.innerWidth;
+      const height = viewport?.height ?? window.innerHeight;
+      const phoneLandscape = width > height && height <= 540;
+
+      root.dataset.viewportLayout = phoneLandscape ? "phone" : "canvas";
+      root.style.setProperty(
+        "--viewport-scale",
+        String(Math.min(1, width / 1440, height / 900)),
+      );
+    };
+
+    updateViewportLayout();
+    window.addEventListener("resize", updateViewportLayout);
+    window.addEventListener("orientationchange", updateViewportLayout);
+    window.visualViewport?.addEventListener("resize", updateViewportLayout);
+    return () => {
+      window.removeEventListener("resize", updateViewportLayout);
+      window.removeEventListener("orientationchange", updateViewportLayout);
+      window.visualViewport?.removeEventListener("resize", updateViewportLayout);
+      delete root.dataset.viewportLayout;
+      root.style.removeProperty("--viewport-scale");
+    };
+  }, []);
+
+  useEffect(() => {
     const toggleDesktopFullscreen = (event: KeyboardEvent) => {
       if (event.key !== "F11") return;
       const getCurrentWindow = window.__TAURI__?.window?.getCurrentWindow;
