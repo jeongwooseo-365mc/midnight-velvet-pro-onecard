@@ -52,9 +52,13 @@ function setAndroidAttribute(tag, name, value) {
 }
 
 const configuredActivity = setAndroidAttribute(
-  landscapeActivity,
-  "label",
-  "원카드",
+  setAndroidAttribute(
+    landscapeActivity,
+    "label",
+    "원카드",
+  ),
+  "windowSoftInputMode",
+  "adjustPan",
 );
 const configuredApplication = setAndroidAttribute(
   setAndroidAttribute(
