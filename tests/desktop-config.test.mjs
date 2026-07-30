@@ -118,6 +118,10 @@ test("Android 앱은 태블릿용 가로 화면과 Android 7 이상을 지원한
   assert.equal(androidConfig.app.windows[0].url, productionUrl);
   assert.equal(androidConfig.app.windows[0].fullscreen, true);
   assert.match(configureAndroid, /sensorLandscape/);
+  assert.match(
+    configureAndroid,
+    /"windowSoftInputMode",\s*"adjustPan"/,
+  );
   assert.match(configureAndroid, /WindowInsetsCompat\.Type\.systemBars\(\)/);
   assert.match(configureAndroid, /window\.decorView\.post/);
   assert.match(configureAndroid, /runCatching/);
