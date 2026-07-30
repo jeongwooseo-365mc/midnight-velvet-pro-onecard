@@ -1,4 +1,4 @@
-name: Build Windows Setup and Android APK
+name: Build Windows Setup, Android APK, and macOS App
 
 on:
   push:
@@ -168,5 +168,66 @@ jobs:
         with:
           name: Midnight-Velvet-Pro-Onecard-Android-Tablet-APK
           path: desktop/dist/Midnight-Velvet-Pro-Onecard-Android-Tablet.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  build-macos:
+    name: Build universal macOS app
+    needs: verify-web
+    runs-on: macos-14
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Install Rust with macOS targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Cache Rust build
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: npm ci
+
+      - name: Build universal macOS app
+        working-directory: desktop
+        run: npm run build:macos
+
+      - name: Verify and package macOS app
+        working-directory: desktop
+        shell: bash
+        run: |
+          set -euo pipefail
+          app_path=$(find src-tauri/target/universal-apple-darwin/release/bundle/macos -maxdepth 1 -type d -name '*.app' -print -quit)
+          test -n "$app_path"
+          binary_path=$(find "$app_path/Contents/MacOS" -maxdepth 1 -type f -print -quit)
+          test -n "$binary_path"
+          test -x "$binary_path"
+          architectures=$(/usr/bin/lipo -archs "$binary_path")
+          [[ "$architectures" == *arm64* ]]
+          [[ "$architectures" == *x86_64* ]]
+          /usr/bin/codesign --verify --deep --strict "$app_path"
+          mkdir -p dist
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent \
+            "$app_path" \
+            dist/Midnight-Velvet-Pro-Onecard-macOS-Universal.app.zip
+          /usr/bin/unzip -t dist/Midnight-Velvet-Pro-Onecard-macOS-Universal.app.zip
+
+      - name: Upload macOS app
+        uses: actions/upload-artifact@v4
+        with:
+          name: Midnight-Velvet-Pro-Onecard-macOS-Universal-App
+          path: desktop/dist/Midnight-Velvet-Pro-Onecard-macOS-Universal.app.zip
           if-no-files-found: error
           retention-days: 30

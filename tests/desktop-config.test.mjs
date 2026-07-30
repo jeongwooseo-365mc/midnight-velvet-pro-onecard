@@ -12,6 +12,12 @@ const androidConfig = JSON.parse(
     "utf8",
   ),
 );
+const macosConfig = JSON.parse(
+  await readFile(
+    new URL("../desktop/src-tauri/tauri.macos.conf.json", import.meta.url),
+    "utf8",
+  ),
+);
 const remoteCapability = JSON.parse(
   await readFile(
     new URL(
@@ -148,7 +154,17 @@ test("Android 빌드는 ARM 32·64비트 설치용 APK를 생성한다", () => {
   );
 });
 
-test("자동화는 웹 검증 후 Windows Setup과 Android APK를 Artifact로 올린다", () => {
+test("macOS 앱은 Intel·Apple Silicon Universal 번들을 임시 서명한다", () => {
+  assert.deepEqual(macosConfig.bundle.targets, ["app"]);
+  assert.deepEqual(macosConfig.bundle.icon, ["icons/icon.icns"]);
+  assert.equal(macosConfig.bundle.macOS.signingIdentity, "-");
+  assert.match(
+    desktopPackage.scripts["build:macos"],
+    /--target universal-apple-darwin --bundles app/,
+  );
+});
+
+test("자동화는 웹 검증 후 Windows Setup, Android APK와 macOS app을 Artifact로 올린다", () => {
   assert.match(workflow, /runs-on: ubuntu-latest/);
   assert.match(workflow, /runs-on: windows-latest/);
   assert.match(workflow, /needs: verify-web/);
@@ -160,5 +176,15 @@ test("자동화는 웹 검증 후 Windows Setup과 Android APK를 Artifact로 �
   assert.match(workflow, /apksigner" sign/);
   assert.match(workflow, /apksigner" verify --verbose/);
   assert.match(workflow, /Midnight-Velvet-Pro-Onecard-Android-Tablet\.apk/);
+  assert.match(workflow, /runs-on: macos-14/);
+  assert.match(workflow, /aarch64-apple-darwin,x86_64-apple-darwin/);
+  assert.match(workflow, /npm run build:macos/);
+  assert.match(workflow, /lipo -archs/);
+  assert.match(workflow, /codesign --verify --deep --strict/);
+  assert.match(workflow, /ditto -c -k --sequesterRsrc --keepParent/);
+  assert.match(
+    workflow,
+    /Midnight-Velvet-Pro-Onecard-macOS-Universal\.app\.zip/,
+  );
   assert.match(workflow, /actions\/upload-artifact@v4/);
 });

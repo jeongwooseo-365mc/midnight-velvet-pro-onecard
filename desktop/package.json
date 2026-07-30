@@ -6,6 +6,7 @@
     "tauri": "tauri",
     "dev": "tauri dev",
     "build:windows": "tauri build --bundles nsis",
+    "build:macos": "tauri build --target universal-apple-darwin --bundles app",
     "init:android": "tauri android init --ci --skip-targets-install && node scripts/configure-android.mjs",
     "build:android": "tauri android build --apk --target aarch64 armv7"
   },
