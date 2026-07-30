@@ -5,6 +5,7 @@
       "app"
     ],
     "icon": [
+      "icons/icon.png",
       "icons/icon.icns"
     ],
     "macOS": {

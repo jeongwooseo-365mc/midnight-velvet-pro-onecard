@@ -156,7 +156,10 @@ test("Android 빌드는 ARM 32·64비트 설치용 APK를 생성한다", () => {
 
 test("macOS 앱은 Intel·Apple Silicon Universal 번들을 임시 서명한다", () => {
   assert.deepEqual(macosConfig.bundle.targets, ["app"]);
-  assert.deepEqual(macosConfig.bundle.icon, ["icons/icon.icns"]);
+  assert.deepEqual(macosConfig.bundle.icon, [
+    "icons/icon.png",
+    "icons/icon.icns",
+  ]);
   assert.equal(macosConfig.bundle.macOS.signingIdentity, "-");
   assert.match(
     desktopPackage.scripts["build:macos"],
