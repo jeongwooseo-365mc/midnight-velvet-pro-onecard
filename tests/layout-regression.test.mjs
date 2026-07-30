@@ -8,27 +8,39 @@ const layout = await readFile(new URL("../app/layout.tsx", import.meta.url), "ut
 const route = await readFile(new URL("../app/api/game/route.ts", import.meta.url), "utf8");
 const boostPolicy = await readFile(new URL("../shared/boost-policy.ts", import.meta.url), "utf8");
 
-test("앱 캔버스는 1440×900 기준으로 가운데 정렬된다", () => {
+test("앱 캔버스는 1440×900 기준으로 뷰포트 정중앙에 고정된다", () => {
   assert.match(css, /--canvas-width:\s*1440px/);
   assert.match(css, /--canvas-height:\s*900px/);
-  assert.match(css, /width:\s*min\(100%,\s*var\(--canvas-width\)\)/);
   assert.match(
     css,
-    /margin:\s*max\(0px,\s*calc\(\(100svh\s*-\s*var\(--canvas-height\)\)\s*\/\s*2\)\)\s*auto/,
+    /\.scene\s*\{[^}]*position:\s*fixed[^}]*top:\s*50%[^}]*left:\s*50%[^}]*width:\s*var\(--canvas-width\)[^}]*height:\s*var\(--canvas-height\)[^}]*transform:\s*translate\(-50%,\s*-50%\)\s*scale\(var\(--viewport-scale,\s*1\)\)/s,
   );
+  assert.match(css, /body\s*\{[^}]*overflow:\s*hidden[^}]*overscroll-behavior:\s*none/s);
 });
 
 test("16:10 캔버스는 화면 안에서 비율을 유지하고 휴대폰 가로 화면은 별도 배치를 사용한다", () => {
+  assert.match(app, /const width = window\.innerWidth/);
+  assert.match(app, /const height = window\.innerHeight/);
+  assert.doesNotMatch(app, /visualViewport\?\.(?:width|height)/);
   assert.match(app, /Math\.min\(1,\s*width\s*\/\s*1440,\s*height\s*\/\s*900\)/);
   assert.match(app, /height <= 540/);
   assert.match(app, /dataset\.viewportLayout = phoneLandscape \? "phone" : "canvas"/);
-  assert.match(css, /transform:\s*scale\(var\(--viewport-scale,\s*1\)\)/);
+  assert.match(css, /scale\(var\(--viewport-scale,\s*1\)\)/);
   assert.match(
     css,
     /@media\s*\(orientation:\s*landscape\)\s*and\s*\(max-height:\s*540px\)/,
   );
+  assert.match(css, /:root\[data-viewport-layout="phone"\]\s+\.scene/);
   assert.match(css, /height:\s*100dvh/);
   assert.match(layout, /viewportFit:\s*"cover"/);
+});
+
+test("키보드 입력 중에는 캔버스 배율과 화면 분기를 다시 계산하지 않는다", () => {
+  assert.match(app, /let textInputFocused = false/);
+  assert.match(app, /if \(textInputFocused\) return/);
+  assert.match(app, /document\.addEventListener\("focusin", handleFocusIn\)/);
+  assert.match(app, /document\.addEventListener\("focusout", handleFocusOut\)/);
+  assert.doesNotMatch(app, /visualViewport\?\.addEventListener/);
 });
 
 test("브라우저가 더 클 때 바깥 여백은 기본색으로 남는다", () => {
@@ -133,6 +145,41 @@ test("룰북과 진행 방향 및 특수 카드 연출이 화면에 연결된다
   assert.match(app, /className="table-action-effect"/);
   assert.match(app, /card\.suit === "joker" \? "JOKER" : card\.rank/);
   assert.match(app, /is-final-card/);
+});
+
+test("휴대폰 인게임과 프로필의 장식 요소는 각 컨테이너 안에 유지된다", () => {
+  assert.match(css, /\.turn-direction\s*\{[^}]*overflow:\s*hidden/s);
+  assert.match(
+    css,
+    /\.turn-direction\s*\{[^}]*grid-template-columns:\s*minmax\(0,1fr\) 18px[^}]*padding-inline:\s*5px/s,
+  );
+  assert.match(
+    css,
+    /\.playing-card\.is-joker\.is-compact > b\s*\{[^}]*max-height:\s*calc\(100% - 30px\)[^}]*font-size:\s*\.62rem/s,
+  );
+  assert.match(
+    css,
+    /\.hand-card-wrap \.playing-card\.is-joker > b\s*\{[^}]*max-height:\s*calc\(100% - 28px\)[^}]*font-size:\s*\.62rem/s,
+  );
+  assert.match(
+    css,
+    /\.profile-summary__identity \.velvet-amount img\s*\{[^}]*width:\s*14px[^}]*height:\s*14px/s,
+  );
+});
+
+test("휴대폰 프로필은 중복 벨벳을 숨기고 경험치 바를 남은 폭 안에서 줄인다", () => {
+  assert.match(
+    css,
+    /\.profile-summary__identity \.velvet-amount\s*\{[^}]*display:\s*none!important/s,
+  );
+  assert.match(
+    css,
+    /\.profile-level\s*\{[^}]*width:\s*100%[^}]*min-width:\s*0[^}]*max-width:\s*190px[^}]*grid-column:\s*auto/s,
+  );
+  assert.match(
+    css,
+    /@media \(orientation:\s*landscape\) and \(max-height:\s*540px\) and \(max-width:\s*700px\)[\s\S]*?\.profile-level\s*\{[^}]*max-width:\s*150px/s,
+  );
 });
 
 test("터치 화면용 상단 바와 2열 컬렉션을 제공한다", () => {
