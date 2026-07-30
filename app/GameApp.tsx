@@ -1613,10 +1613,19 @@ export default function GameApp() {
 
   useEffect(() => {
     const root = document.documentElement;
+    let textInputFocused = false;
+    let focusReleaseTimer: number | null = null;
+
+    const isTextInput = (target: EventTarget | null) =>
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      (target instanceof HTMLElement && target.isContentEditable);
+
     const updateViewportLayout = () => {
-      const viewport = window.visualViewport;
-      const width = viewport?.width ?? window.innerWidth;
-      const height = viewport?.height ?? window.innerHeight;
+      if (textInputFocused) return;
+
+      const width = window.innerWidth;
+      const height = window.innerHeight;
       const phoneLandscape = width > height && height <= 540;
 
       root.dataset.viewportLayout = phoneLandscape ? "phone" : "canvas";
@@ -1625,15 +1634,35 @@ export default function GameApp() {
         String(Math.min(1, width / 1440, height / 900)),
       );
     };
+    const handleFocusIn = (event: FocusEvent) => {
+      if (!isTextInput(event.target)) return;
+      textInputFocused = true;
+      if (focusReleaseTimer !== null) {
+        window.clearTimeout(focusReleaseTimer);
+        focusReleaseTimer = null;
+      }
+    };
+    const handleFocusOut = (event: FocusEvent) => {
+      if (!isTextInput(event.target)) return;
+      focusReleaseTimer = window.setTimeout(() => {
+        if (isTextInput(document.activeElement)) return;
+        textInputFocused = false;
+        updateViewportLayout();
+        focusReleaseTimer = null;
+      }, 300);
+    };
 
     updateViewportLayout();
     window.addEventListener("resize", updateViewportLayout);
     window.addEventListener("orientationchange", updateViewportLayout);
-    window.visualViewport?.addEventListener("resize", updateViewportLayout);
+    document.addEventListener("focusin", handleFocusIn);
+    document.addEventListener("focusout", handleFocusOut);
     return () => {
       window.removeEventListener("resize", updateViewportLayout);
       window.removeEventListener("orientationchange", updateViewportLayout);
-      window.visualViewport?.removeEventListener("resize", updateViewportLayout);
+      document.removeEventListener("focusin", handleFocusIn);
+      document.removeEventListener("focusout", handleFocusOut);
+      if (focusReleaseTimer !== null) window.clearTimeout(focusReleaseTimer);
       delete root.dataset.viewportLayout;
       root.style.removeProperty("--viewport-scale");
     };
